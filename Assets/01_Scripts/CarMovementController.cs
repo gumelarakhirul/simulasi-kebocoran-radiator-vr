@@ -632,14 +632,12 @@ public class CarMovementController : MonoBehaviour
                 continue;
 
             wheels[i].GetWorldPose(
-                out Vector3 position,
+                out _,
                 out Quaternion rotation
             );
 
-            visuals[i].SetPositionAndRotation(
-                position,
-                rotation * visualOffsets[i]
-            );
+            // Keep the model's wheel centers at their authored positions.
+            visuals[i].rotation = rotation * visualOffsets[i];
         }
     }
 }

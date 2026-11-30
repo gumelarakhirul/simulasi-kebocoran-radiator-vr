@@ -6382,10 +6382,10 @@ MonoBehaviour:
   frontRight: {fileID: 773978193}
   rearLeft: {fileID: 1129681919}
   rearRight: {fileID: 1770474807}
-  visualFrontLeft: {fileID: 0}
-  visualFrontRight: {fileID: 0}
-  visualRearLeft: {fileID: 0}
-  visualRearRight: {fileID: 0}
+  visualFrontLeft: {fileID: 821997269}
+  visualFrontRight: {fileID: 821997268}
+  visualRearLeft: {fileID: 821997267}
+  visualRearRight: {fileID: 821997266}
   maxForwardSpeed: 140
   maxReverseSpeed: 25
   initialMotorTorque: 1000
