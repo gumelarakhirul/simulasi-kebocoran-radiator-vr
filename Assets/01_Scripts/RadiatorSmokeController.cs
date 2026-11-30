@@ -53,8 +53,6 @@ public class RadiatorSmokeController : MonoBehaviour
     {
         if (smokeActive || smokeEffect == null || movement == null ||
             radiatorTemperature == null || !radiatorTemperature.IsEngineRunning ||
-            movement.transmission == null || movement.failureController == null ||
-            movement.transmission.CurrentGear != movement.failureController.TriggerGear ||
             movement.CurrentSpeedKmh < minimumSmokeSpeedKmh)
             return;
 

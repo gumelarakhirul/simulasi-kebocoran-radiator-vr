@@ -28,11 +28,11 @@ public class CarTransmissionController : MonoBehaviour
     [Range(0f, 1f)] public float drivetrainEfficiency = 0.85f;
 
     [Header("Gigi Manual")]
-    [SerializeField] private ForwardGear first = new ForwardGear(20f, 3.600f);
-    [SerializeField] private ForwardGear second = new ForwardGear(40f, 2.090f);
-    [SerializeField] private ForwardGear third = new ForwardGear(60f, 1.488f);
-    [SerializeField] private ForwardGear fourth = new ForwardGear(80f, 1.240f);
-    [SerializeField] private ForwardGear fifth = new ForwardGear(100f, 1.030f);
+    [SerializeField] private ForwardGear first = new ForwardGear(25f, 3.600f);
+    [SerializeField] private ForwardGear second = new ForwardGear(45f, 2.090f);
+    [SerializeField] private ForwardGear third = new ForwardGear(65f, 1.488f);
+    [SerializeField] private ForwardGear fourth = new ForwardGear(85f, 1.240f);
+    [SerializeField] private ForwardGear fifth = new ForwardGear(105f, 1.030f);
     [SerializeField, Min(0.1f)] private float reverseSpeedLimit = 15f;
     [SerializeField, Min(0.01f)] private float reverseGearRatio = 3.732f;
     [SerializeField, Min(0f)] private float directionChangeToleranceKmh = 0.1f;

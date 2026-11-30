@@ -6871,19 +6871,19 @@ MonoBehaviour:
   wheelRadius: 0.39
   drivetrainEfficiency: 0.85
   first:
-    speedLimit: 20
+    speedLimit: 25
     ratio: 3.6
   second:
-    speedLimit: 40
+    speedLimit: 45
     ratio: 2.09
   third:
-    speedLimit: 60
+    speedLimit: 65
     ratio: 1.488
   fourth:
-    speedLimit: 80
+    speedLimit: 85
     ratio: 1.24
   fifth:
-    speedLimit: 100
+    speedLimit: 105
     ratio: 1.03
   reverseSpeedLimit: 15
   reverseGearRatio: 3.732
@@ -6924,7 +6924,6 @@ MonoBehaviour:
   movementController: {fileID: 206260789}
   steeringController: {fileID: 1274784110}
   steeringWheelPivot: {fileID: 1274784112}
-  triggerGear: 5
   minimumTriggerSpeedKmh: 50
   lossOfControlDuration: 5
   steeringStrength: 1

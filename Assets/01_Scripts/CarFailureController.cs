@@ -11,7 +11,6 @@ public class CarFailureController : MonoBehaviour
     public Transform steeringWheelPivot;
 
     [Header("Pemicu Kerusakan")]
-    [SerializeField, Range(1, 5)] private int triggerGear = 5;
     [SerializeField, Min(1f)] private float minimumTriggerSpeedKmh = 50f;
     public float lossOfControlDuration = 5f;
 
@@ -42,8 +41,6 @@ public class CarFailureController : MonoBehaviour
     [SerializeField] private float automaticSteering;
 
     private Quaternion initialSteeringRotation;
-
-    public int TriggerGear => triggerGear;
 
     public bool ControlLocked =>
         controlLocked && isActiveAndEnabled;
@@ -98,8 +95,6 @@ public class CarFailureController : MonoBehaviour
     {
         if (!controlLocked &&
             movementController != null &&
-            movementController.transmission != null &&
-            movementController.transmission.CurrentGear == triggerGear &&
             movementController.CurrentSpeedKmh >= minimumTriggerSpeedKmh)
         {
             ActivateVehicleFailure();
