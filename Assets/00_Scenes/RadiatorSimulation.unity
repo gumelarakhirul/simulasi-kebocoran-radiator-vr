@@ -6355,6 +6355,7 @@ GameObject:
   - component: {fileID: 206260794}
   - component: {fileID: 206260795}
   - component: {fileID: 206260796}
+  - component: {fileID: 206260797}
   m_Layer: 0
   m_Name: CarVehicleRoot
   m_TagString: Untagged
@@ -6651,6 +6652,34 @@ MonoBehaviour:
   lastImpactSpeed: 0
   lastImpactSpeedKmh: 0
   collidedObject: 
+--- !u!114 &206260797
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 206260788}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b89e0d979c9a1c6499cdb1e11162a028, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleDashboard
+  movement: {fileID: 206260789}
+  transmission: {fileID: 206260793}
+  speedometer:
+    needle: {fileID: 823136472}
+    minimumValue: 0
+    maximumValue: 200
+    minimumAngle: 0
+    maximumAngle: -210
+    response: 8
+  tachometer:
+    needle: {fileID: 710988184}
+    minimumValue: 0
+    maximumValue: 6000
+    minimumAngle: 0
+    maximumAngle: -210
+    response: 8
 --- !u!1 &213500163
 GameObject:
   m_ObjectHideFlags: 0
@@ -8526,6 +8555,11 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 3345963989922463391, guid: 22f16a62b859e4342b6cc68d28753987, type: 3}
+--- !u!4 &710988184 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 795327385475543534, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
+  m_PrefabInstance: {fileID: 1274784108}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &737716287
 GameObject:
   m_ObjectHideFlags: 0
@@ -9329,6 +9363,11 @@ Transform:
 --- !u!4 &821997269 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -2146615125209105056, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
+  m_PrefabInstance: {fileID: 1274784108}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &823136472 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4809995364715584919, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
   m_PrefabInstance: {fileID: 1274784108}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &835386616
