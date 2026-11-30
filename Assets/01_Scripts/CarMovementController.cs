@@ -1,0 +1,645 @@
+
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+[RequireComponent(typeof(Rigidbody))]
+public class CarMovementController : MonoBehaviour
+{
+    [Header("Referensi")]
+    public CarIgnitionController carEngine;
+    public SteeringWheelAnimator steeringController;
+    public CarTransmissionController transmission;
+    public CarFailureController failureController;
+
+    [Header("Wheel Collider")]
+    public WheelCollider frontLeft;
+    public WheelCollider frontRight;
+    public WheelCollider rearLeft;
+    public WheelCollider rearRight;
+
+    [Header("Model Roda")]
+    public Transform visualFrontLeft;
+    public Transform visualFrontRight;
+    public Transform visualRearLeft;
+    public Transform visualRearRight;
+
+    [Header("Kecepatan (km/jam)")]
+    public float maxForwardSpeed = 140f;
+    public float maxReverseSpeed = 25f;
+
+    [Header("Torsi per Roda (Nm)")]
+    public float initialMotorTorque = 1000f;
+    public float maxMotorTorque = 2500f;
+    public float reverseMotorTorque = 1000f;
+    public float accelerationBuildUpTime = 3f;
+    public float serviceBrakeTorque = 2500f;
+    public float coastBrakeTorque = 30f;
+    public float parkingBrakeTorque = 2500f;
+
+    public bool allWheelDrive = false;
+    public bool invertMotorDirection = true;
+
+    [Header("Kemudi")]
+    public float maxSteerAngle = 25f;
+    public float highSpeedSteerAngle = 4f;
+    public float steeringReductionSpeed = 65f;
+    public float steeringResponse = 4f;
+    public float steeringReturnResponse = 8f;
+
+    public bool invertWheelSteering = false;
+
+    [Header("Stabilitas")]
+    public Vector3 localForwardAxis = Vector3.back;
+    public float centerOfMassDrop = 0.5f;
+
+    [Header("Pengaturan Kerusakan")]
+    public float failureBrakeTorque = 3000f;
+    public float failureCoastBrakeTorque = 0f;
+    public float failureSteeringResponse = 5f;
+
+    [Header("Status Mobil")]
+    [SerializeField] private float currentSpeedKmh;
+    [SerializeField] private bool isGrounded;
+    [SerializeField] private int groundedWheels;
+    [SerializeField] private float driveInput;
+    [SerializeField] private float steeringInput;
+    [SerializeField] private float currentSteerAngle;
+    [SerializeField] private bool engineRunning;
+    [SerializeField] private bool wheelsConfigured;
+    [SerializeField] private float currentMotorTorque;
+    [SerializeField] private float currentBrakeTorque;
+
+    [Header("Status Transmisi")]
+    [SerializeField] private string currentGear = "N";
+    [SerializeField] private float engineRev;
+    [SerializeField] private float transmissionTorque = 1f;
+    [SerializeField] private bool isShifting;
+
+    [Header("Status Kerusakan")]
+    [SerializeField] private bool controlLocked;
+    [SerializeField] private bool vehicleFailure;
+    [SerializeField] private bool emergencyBraking;
+    [SerializeField] private bool hasCrashed;
+
+    private Rigidbody rb;
+    private WheelCollider[] wheels;
+    private Transform[] visuals;
+
+    private readonly Quaternion[] visualOffsets =
+        new Quaternion[4];
+
+    private float currentSpeed;
+    private float accelerationTimer;
+    private bool brakeRequested;
+
+    public float CurrentSpeedMetersPerSecond =>
+        currentSpeed;
+
+    public float CurrentSpeedKmh =>
+        currentSpeedKmh;
+
+    public bool IsGrounded =>
+        isGrounded;
+
+    public bool ControlLocked =>
+        controlLocked;
+
+    void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+
+        if (transmission == null)
+        {
+            transmission =
+                GetComponent<CarTransmissionController>();
+        }
+
+        if (failureController == null)
+        {
+            failureController =
+                GetComponent<CarFailureController>();
+        }
+
+        wheels = new[]
+        {
+            frontLeft,
+            frontRight,
+            rearLeft,
+            rearRight
+        };
+
+        visuals = new[]
+        {
+            visualFrontLeft,
+            visualFrontRight,
+            visualRearLeft,
+            visualRearRight
+        };
+
+        wheelsConfigured = true;
+
+        for (int i = 0; i < wheels.Length; i++)
+        {
+            if (wheels[i] == null ||
+                wheels[i].attachedRigidbody != rb)
+            {
+                wheelsConfigured = false;
+                break;
+            }
+        }
+
+        if (!wheelsConfigured)
+            return;
+
+        rb.isKinematic = false;
+        rb.useGravity = true;
+
+        rb.constraints =
+            RigidbodyConstraints.None;
+
+        rb.linearDamping = 0f;
+        rb.angularDamping = 0.15f;
+
+        rb.interpolation =
+            RigidbodyInterpolation.Interpolate;
+
+        rb.collisionDetectionMode =
+            CollisionDetectionMode.ContinuousDynamic;
+
+        rb.ResetCenterOfMass();
+
+        rb.centerOfMass +=
+            Vector3.down *
+            Mathf.Max(0f, centerOfMassDrop);
+
+        rb.solverIterations =
+            Mathf.Max(rb.solverIterations, 12);
+
+        rb.solverVelocityIterations =
+            Mathf.Max(rb.solverVelocityIterations, 4);
+
+        frontLeft.ConfigureVehicleSubsteps(
+            5f,
+            12,
+            5
+        );
+
+        for (int i = 0; i < wheels.Length; i++)
+        {
+            if (visuals[i] == null)
+                continue;
+
+            wheels[i].GetWorldPose(
+                out _,
+                out Quaternion rotation
+            );
+
+            visualOffsets[i] =
+                Quaternion.Inverse(rotation) *
+                visuals[i].rotation;
+        }
+    }
+
+    void Update()
+    {
+        engineRunning =
+            carEngine != null &&
+            carEngine.IsEngineRunning;
+
+        driveInput = 0f;
+        steeringInput = 0f;
+        brakeRequested = false;
+
+        UpdateFailureStatus();
+
+        if (controlLocked)
+            return;
+
+        Keyboard keyboard = Keyboard.current;
+
+        if (!engineRunning || keyboard == null)
+            return;
+
+        bool w = keyboard.wKey.isPressed;
+        bool s = keyboard.sKey.isPressed;
+        bool a = keyboard.aKey.isPressed;
+        bool d = keyboard.dKey.isPressed;
+
+        driveInput =
+            (w ? 1f : 0f) -
+            (s ? 1f : 0f);
+
+        steeringInput =
+            (d ? 1f : 0f) -
+            (a ? 1f : 0f);
+
+        brakeRequested =
+            keyboard.spaceKey.isPressed ||
+            (w && s);
+    }
+
+    void FixedUpdate()
+    {
+        if (!wheelsConfigured)
+            return;
+
+        float dt = Time.fixedDeltaTime;
+
+        engineRunning =
+            carEngine != null &&
+            carEngine.IsEngineRunning;
+
+        UpdateVehicleSpeed();
+        UpdateGroundedStatus();
+        UpdateFailureStatus();
+
+        if (controlLocked)
+        {
+            HandleVehicleFailure(dt);
+            return;
+        }
+
+        UpdateSteering(dt);
+        UpdateMotorAndBrake(dt);
+    }
+
+    private void UpdateFailureStatus()
+    {
+        controlLocked =
+            failureController != null &&
+            failureController.ControlLocked;
+
+        vehicleFailure =
+            controlLocked;
+
+        emergencyBraking =
+            controlLocked &&
+            failureController.ShouldBrake;
+
+        hasCrashed =
+            failureController != null &&
+            failureController.HasCrashed;
+    }
+
+    private void UpdateVehicleSpeed()
+    {
+        Vector3 localForward =
+            localForwardAxis.sqrMagnitude > 0.001f
+            ? localForwardAxis.normalized
+            : Vector3.back;
+
+        currentSpeed = Vector3.Dot(
+            rb.linearVelocity,
+            rb.rotation * localForward
+        );
+
+        currentSpeedKmh =
+            currentSpeed * 3.6f;
+    }
+
+    private void UpdateGroundedStatus()
+    {
+        groundedWheels = 0;
+
+        foreach (WheelCollider wheel in wheels)
+        {
+            if (wheel.isGrounded)
+            {
+                groundedWheels++;
+            }
+        }
+
+        isGrounded =
+            groundedWheels > 0;
+    }
+
+    private float GetSteeringLimit()
+    {
+        float absoluteSpeed =
+            Mathf.Abs(currentSpeedKmh);
+
+        float speedFactor = Mathf.Clamp01(
+            absoluteSpeed /
+            Mathf.Max(1f, steeringReductionSpeed)
+        );
+
+        return Mathf.Lerp(
+            maxSteerAngle,
+            highSpeedSteerAngle,
+            speedFactor
+        );
+    }
+
+    private void UpdateSteering(float dt)
+    {
+        float activeSteering =
+            engineRunning
+            ? steeringInput
+            : 0f;
+
+        float targetSteer =
+            activeSteering *
+            GetSteeringLimit() *
+            (invertWheelSteering ? -1f : 1f);
+
+        float response =
+            Mathf.Abs(activeSteering) > 0.01f
+            ? steeringResponse
+            : steeringReturnResponse;
+
+        ApplySteering(
+            targetSteer,
+            response,
+            dt
+        );
+    }
+
+    private void ApplySteering(
+        float targetSteer,
+        float response,
+        float dt)
+    {
+        currentSteerAngle = Mathf.Lerp(
+            currentSteerAngle,
+            targetSteer,
+            1f - Mathf.Exp(
+                -Mathf.Max(0f, response) * dt
+            )
+        );
+
+        frontLeft.steerAngle =
+            currentSteerAngle;
+
+        frontRight.steerAngle =
+            currentSteerAngle;
+
+        rearLeft.steerAngle = 0f;
+        rearRight.steerAngle = 0f;
+    }
+
+    private void UpdateTransmission(
+        float throttle,
+        float dt)
+    {
+        if (transmission == null)
+        {
+            currentGear =
+                !engineRunning
+                ? "N"
+                : currentSpeed < -0.5f
+                    ? "R"
+                    : "1";
+
+            engineRev = 0f;
+            transmissionTorque = 1f;
+            isShifting = false;
+
+            return;
+        }
+
+        transmission.UpdateTransmission(
+            currentSpeedKmh,
+            throttle,
+            engineRunning,
+            dt
+        );
+
+        currentGear =
+            transmission.GearLabel;
+
+        engineRev =
+            transmission.EngineRev;
+
+        transmissionTorque =
+            transmission.TorqueMultiplier;
+
+        isShifting =
+            transmission.IsShifting;
+    }
+
+    private void UpdateMotorAndBrake(float dt)
+    {
+        float absoluteSpeed =
+            Mathf.Abs(currentSpeedKmh);
+
+        float throttle =
+            engineRunning
+            ? driveInput
+            : 0f;
+
+        float motorTorque = 0f;
+        float brakeTorque = 0f;
+
+        bool changingDirection =
+            (throttle > 0f && currentSpeed < -0.5f) ||
+            (throttle < 0f && currentSpeed > 0.5f);
+
+        float transmissionInput =
+            brakeRequested || changingDirection
+            ? 0f
+            : throttle;
+
+        UpdateTransmission(
+            transmissionInput,
+            dt
+        );
+
+        if (!engineRunning ||
+            brakeRequested ||
+            changingDirection)
+        {
+            accelerationTimer = 0f;
+
+            brakeTorque =
+                !engineRunning && absoluteSpeed < 1f
+                ? parkingBrakeTorque
+                : serviceBrakeTorque;
+        }
+        else if (throttle > 0f)
+        {
+            float buildTime = Mathf.Max(
+                0.01f,
+                accelerationBuildUpTime
+            );
+
+            if (isGrounded)
+            {
+                accelerationTimer = Mathf.Min(
+                    accelerationTimer + dt,
+                    buildTime
+                );
+            }
+
+            float accelerationProgress =
+                accelerationTimer / buildTime;
+
+            float torque = Mathf.Lerp(
+                initialMotorTorque,
+                maxMotorTorque,
+                accelerationProgress
+            );
+
+            float remainingSpeed = Mathf.Clamp01(
+                (maxForwardSpeed - currentSpeedKmh)
+                / 8f
+            );
+
+            motorTorque =
+                torque * remainingSpeed;
+        }
+        else if (throttle < 0f)
+        {
+            accelerationTimer = 0f;
+
+            float remainingSpeed = Mathf.Clamp01(
+                (maxReverseSpeed + currentSpeedKmh)
+                / 5f
+            );
+
+            motorTorque =
+                -reverseMotorTorque *
+                remainingSpeed;
+        }
+        else
+        {
+            accelerationTimer = 0f;
+
+            brakeTorque =
+                absoluteSpeed < 1f
+                ? parkingBrakeTorque
+                : coastBrakeTorque;
+        }
+
+        if (engineRunning &&
+            !brakeRequested &&
+            !changingDirection &&
+            throttle != 0f)
+        {
+            float limit =
+                throttle > 0f
+                ? maxForwardSpeed
+                : maxReverseSpeed;
+
+            if (absoluteSpeed > limit + 1f &&
+                currentSpeed * throttle > 0f)
+            {
+                motorTorque = 0f;
+
+                brakeTorque = Mathf.Max(
+                    brakeTorque,
+                    serviceBrakeTorque *
+                    0.25f *
+                    Mathf.Clamp01(
+                        (absoluteSpeed - limit) / 10f
+                    )
+                );
+            }
+        }
+
+        if (transmission != null)
+        {
+            motorTorque *=
+                transmissionTorque;
+        }
+
+        float motorDirection =
+            invertMotorDirection
+            ? -1f
+            : 1f;
+
+        currentMotorTorque =
+            motorTorque * motorDirection;
+
+        currentBrakeTorque =
+            Mathf.Max(0f, brakeTorque);
+
+        ApplyWheelTorque();
+    }
+
+    private void HandleVehicleFailure(float dt)
+    {
+        driveInput = 0f;
+        accelerationTimer = 0f;
+        brakeRequested = emergencyBraking;
+
+        steeringInput =
+            emergencyBraking
+            ? 0f
+            : failureController.SteeringInput;
+
+        float targetSteer =
+            steeringInput *
+            GetSteeringLimit() *
+            (invertWheelSteering ? -1f : 1f);
+
+        ApplySteering(
+            targetSteer,
+            failureSteeringResponse,
+            dt
+        );
+
+        UpdateTransmission(
+            0f,
+            dt
+        );
+
+        currentMotorTorque = 0f;
+
+        if (emergencyBraking)
+        {
+            currentBrakeTorque =
+                rb.linearVelocity.magnitude < 0.3f
+                ? parkingBrakeTorque
+                : failureBrakeTorque;
+        }
+        else
+        {
+            currentBrakeTorque =
+                failureCoastBrakeTorque;
+        }
+
+        currentBrakeTorque =
+            Mathf.Max(0f, currentBrakeTorque);
+
+        ApplyWheelTorque();
+    }
+
+    private void ApplyWheelTorque()
+    {
+        for (int i = 0; i < wheels.Length; i++)
+        {
+            bool driven =
+                allWheelDrive || i >= 2;
+
+            wheels[i].motorTorque =
+                driven
+                ? currentMotorTorque
+                : 0f;
+
+            wheels[i].brakeTorque =
+                currentBrakeTorque;
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (!wheelsConfigured)
+            return;
+
+        for (int i = 0; i < wheels.Length; i++)
+        {
+            if (visuals[i] == null)
+                continue;
+
+            wheels[i].GetWorldPose(
+                out Vector3 position,
+                out Quaternion rotation
+            );
+
+            visuals[i].SetPositionAndRotation(
+                position,
+                rotation * visualOffsets[i]
+            );
+        }
+    }
+}
