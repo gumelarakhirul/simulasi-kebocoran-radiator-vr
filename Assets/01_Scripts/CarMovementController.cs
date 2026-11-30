@@ -23,10 +23,6 @@ public class CarMovementController : MonoBehaviour
     public Transform visualRearLeft;
     public Transform visualRearRight;
 
-    [Header("Kecepatan (km/jam)")]
-    public float maxForwardSpeed = 140f;
-    public float maxReverseSpeed = 25f;
-
     [Header("Torsi per Roda (Nm)")]
     public float initialMotorTorque = 1000f;
     public float maxMotorTorque = 2500f;
@@ -91,6 +87,7 @@ public class CarMovementController : MonoBehaviour
     private float currentSpeed;
     private float accelerationTimer;
     private bool brakeRequested;
+    private Key lastGearKey;
 
     public float CurrentSpeedMetersPerSecond =>
         currentSpeed;
@@ -220,22 +217,51 @@ public class CarMovementController : MonoBehaviour
         if (!engineRunning || keyboard == null)
             return;
 
-        bool w = keyboard.wKey.isPressed;
-        bool s = keyboard.sKey.isPressed;
+        ReadGearSelection(keyboard);
         bool a = keyboard.aKey.isPressed;
         bool d = keyboard.dKey.isPressed;
 
-        driveInput =
-            (w ? 1f : 0f) -
-            (s ? 1f : 0f);
+        driveInput = keyboard.wKey.isPressed ? 1f : 0f;
 
         steeringInput =
             (d ? 1f : 0f) -
             (a ? 1f : 0f);
 
-        brakeRequested =
-            keyboard.spaceKey.isPressed ||
-            (w && s);
+        brakeRequested = keyboard.sKey.isPressed || keyboard.spaceKey.isPressed;
+    }
+
+    private void ReadGearSelection(Keyboard keyboard)
+    {
+        if (transmission == null)
+            return;
+
+        Key pressedKey = Key.None;
+        int gear = 0;
+        if (keyboard.nKey.isPressed)
+            pressedKey = Key.N;
+        else if (keyboard.rKey.isPressed)
+        {
+            pressedKey = Key.R;
+            gear = -1;
+        }
+        else
+        {
+            for (int number = 1; number <= 5; number++)
+            {
+                Key key = (Key)((int)Key.Digit1 + number - 1);
+                if (keyboard[key].isPressed)
+                {
+                    pressedKey = key;
+                    gear = number;
+                    break;
+                }
+            }
+        }
+
+        if (pressedKey != Key.None && pressedKey != lastGearKey)
+            transmission.TrySelectGear(gear, currentSpeedKmh);
+
+        lastGearKey = pressedKey;
     }
 
     void FixedUpdate()
@@ -383,12 +409,7 @@ public class CarMovementController : MonoBehaviour
     {
         if (transmission == null)
         {
-            currentGear =
-                !engineRunning
-                ? "N"
-                : currentSpeed < -0.5f
-                    ? "R"
-                    : "1";
+            currentGear = "N";
 
             engineRev = 0f;
             transmissionTorque = 1f;
@@ -422,10 +443,13 @@ public class CarMovementController : MonoBehaviour
         float absoluteSpeed =
             Mathf.Abs(currentSpeedKmh);
 
-        float throttle =
+        float pedal =
             engineRunning
             ? driveInput
             : 0f;
+        int direction = transmission != null ? transmission.DriveDirection : 0;
+        float throttle = pedal * direction;
+        float limit = transmission != null ? transmission.SpeedLimitKmh : 0f;
 
         float motorTorque = 0f;
         float brakeTorque = 0f;
@@ -437,7 +461,7 @@ public class CarMovementController : MonoBehaviour
         float transmissionInput =
             brakeRequested || changingDirection
             ? 0f
-            : throttle;
+            : pedal;
 
         UpdateTransmission(
             transmissionInput,
@@ -480,8 +504,7 @@ public class CarMovementController : MonoBehaviour
             );
 
             float remainingSpeed = Mathf.Clamp01(
-                (maxForwardSpeed - currentSpeedKmh)
-                / 8f
+                (limit - currentSpeedKmh) / 2f
             );
 
             motorTorque =
@@ -492,8 +515,7 @@ public class CarMovementController : MonoBehaviour
             accelerationTimer = 0f;
 
             float remainingSpeed = Mathf.Clamp01(
-                (maxReverseSpeed + currentSpeedKmh)
-                / 5f
+                (limit + currentSpeedKmh) / 2f
             );
 
             motorTorque =
@@ -515,11 +537,6 @@ public class CarMovementController : MonoBehaviour
             !changingDirection &&
             throttle != 0f)
         {
-            float limit =
-                throttle > 0f
-                ? maxForwardSpeed
-                : maxReverseSpeed;
-
             if (absoluteSpeed > limit + 1f &&
                 currentSpeed * throttle > 0f)
             {

@@ -1,8 +1,21 @@
-
+﻿using System;
 using UnityEngine;
 
 public class CarTransmissionController : MonoBehaviour
 {
+    [Serializable]
+    private class ForwardGear
+    {
+        [Min(0.1f)] public float speedLimit;
+        [Min(0.01f)] public float ratio;
+
+        public ForwardGear(float speedLimit, float ratio)
+        {
+            this.speedLimit = speedLimit;
+            this.ratio = ratio;
+        }
+    }
+
     [Header("Referensi")]
     public CarMovementController movementController;
 
@@ -12,38 +25,28 @@ public class CarTransmissionController : MonoBehaviour
     public float maxEngineRPM = 3400f;
     public float finalDriveRatio = 4.1f;
     public float wheelRadius = 0.39f;
+    [Range(0f, 1f)] public float drivetrainEfficiency = 0.85f;
 
-    [Range(0f, 1f)]
-    public float drivetrainEfficiency = 0.85f;
+    [Header("Gigi Manual")]
+    [SerializeField] private ForwardGear first = new ForwardGear(20f, 3.600f);
+    [SerializeField] private ForwardGear second = new ForwardGear(40f, 2.090f);
+    [SerializeField] private ForwardGear third = new ForwardGear(60f, 1.488f);
+    [SerializeField] private ForwardGear fourth = new ForwardGear(80f, 1.240f);
+    [SerializeField] private ForwardGear fifth = new ForwardGear(100f, 1.030f);
+    [SerializeField, Min(0.1f)] private float reverseSpeedLimit = 15f;
+    [SerializeField, Min(0.01f)] private float reverseGearRatio = 3.732f;
+    [SerializeField, Min(0f)] private float directionChangeToleranceKmh = 0.1f;
+    [Min(0f)] public float shiftDuration = 0.45f;
+    [Range(0f, 1f)] public float shiftTorqueFactor = 0.65f;
 
-    [Header("Pengaturan Pedal Gas")]
-    [Range(0f, 1f)]
-    public float normalThrottle = 0.4f;
-
+    [Header("Pedal dan RPM")]
+    [Range(0f, 1f)] public float normalThrottle = 0.4f;
     public float throttleRiseTime = 1.2f;
     public float throttleReleaseTime = 0.6f;
-
-    [Header("Pengaturan RPM")]
     public float rpmRiseSpeed = 2200f;
     public float rpmFallSpeed = 3000f;
     public float torqueConverterSlipRPM = 650f;
-
-    [Header("Pengaturan Pergantian Gigi")]
-    public float shiftDuration = 0.45f;
-    public float minimumGearHoldTime = 1.5f;
-
-    [Range(0f, 1f)]
-    public float shiftTorqueFactor = 0.65f;
-
-    [Range(0.5f, 0.95f)]
-    public float downshiftSpeedFactor = 0.78f;
-
-    [Header("RPM Naik Gigi")]
-    public float gear1ShiftRPM = 2300f;
-    public float gear2ShiftRPM = 2200f;
-    public float gear3ShiftRPM = 2100f;
-    public float gear4ShiftRPM = 1950f;
-    public float gear5ShiftRPM = 1750f;
+    [SerializeField, Range(0f, 1f)] private float neutralRevFraction = 0.55f;
 
     [Header("Status Transmisi")]
     [SerializeField] private int currentGear;
@@ -57,20 +60,6 @@ public class CarTransmissionController : MonoBehaviour
     [SerializeField] private float torquePerWheel;
     [SerializeField] private float torqueMultiplier;
     [SerializeField] private float shiftTimer;
-    [SerializeField] private float gearHoldTimer;
-    [SerializeField] private bool isShifting;
-
-    private readonly float[] gearRatios =
-    {
-        3.600f,
-        2.090f,
-        1.488f,
-        1.000f,
-        0.687f,
-        0.580f
-    };
-
-    private const float reverseGearRatio = 3.732f;
 
     private float previousGearRatio;
 
@@ -79,445 +68,133 @@ public class CarTransmissionController : MonoBehaviour
     public float EngineRev => engineRev;
     public float EngineRPM => engineRPM;
     public float TorqueMultiplier => torqueMultiplier;
-    public bool IsShifting => isShifting;
+    public bool IsShifting => shiftTimer > 0f;
     public float CurrentThrottle => currentThrottle;
+    public int DriveDirection => Math.Sign(currentGear);
+    public float SpeedLimitKmh => currentGear == -1 ? reverseSpeedLimit : GetForwardGear(currentGear)?.speedLimit ?? 0f;
 
-    void Awake()
+    private void Awake()
     {
         if (movementController == null)
-        {
-            movementController =
-                GetComponent<CarMovementController>();
-        }
+            movementController = GetComponent<CarMovementController>();
 
         ResetTransmission();
     }
 
-    public void UpdateTransmission(
-        float speedKmh,
-        float throttle,
-        bool engineRunning,
-        float deltaTime)
+    public bool TrySelectGear(int gear, float speedKmh)
     {
-        float dt = Mathf.Max(0f, deltaTime);
+        if (gear < -1 || gear > 5 ||
+            (gear == -1 && speedKmh > directionChangeToleranceKmh) ||
+            (gear > 0 && speedKmh < -directionChangeToleranceKmh) ||
+            (gear > 1 && speedKmh <= directionChangeToleranceKmh))
+            return false;
 
-        currentSpeed = Mathf.Abs(speedKmh);
+        if (gear == currentGear)
+            return true;
 
+        previousGearRatio = currentGearRatio;
+        currentGear = gear;
+        gearLabel = gear == 0 ? "N" : gear == -1 ? "R" : gear.ToString();
+        shiftTimer = gear == 0 ? 0f : Mathf.Max(0f, shiftDuration);
+        if (!IsShifting)
+            currentGearRatio = GetGearRatio();
+
+        return true;
+    }
+
+    public void UpdateTransmission(float speedKmh, float throttle, bool engineRunning, float deltaTime)
+    {
         if (!engineRunning)
         {
             ResetTransmission();
             return;
         }
 
-        UpdateThrottle(throttle, dt);
-        UpdateShiftTimers(dt);
+        float dt = Mathf.Max(0f, deltaTime);
+        currentSpeed = Mathf.Abs(speedKmh);
+        float targetThrottle = Mathf.Clamp01(throttle) * normalThrottle;
+        float duration = targetThrottle > currentThrottle ? throttleRiseTime : throttleReleaseTime;
+        currentThrottle = Mathf.MoveTowards(currentThrottle, targetThrottle, dt / Mathf.Max(0.01f, duration));
 
-        bool reversing =
-            speedKmh < -1.8f ||
-            (currentSpeed <= 1.8f &&
-             (throttle < 0f ||
-              (throttle == 0f &&
-               currentGear == -1)));
-
-        if (reversing)
-        {
-            if (currentGear != -1)
-            {
-                SetGearImmediate(-1);
-            }
-        }
-        else
-        {
-            if (currentGear < 1)
-            {
-                SetGearImmediate(1);
-            }
-
-            if (currentSpeed < 2f &&
-                currentGear > 1)
-            {
-                SetGearImmediate(1);
-            }
-
-            UpdateAutomaticGear();
-        }
+        shiftTimer = Mathf.Max(0f, shiftTimer - dt);
+        float shiftProgress = IsShifting ? 1f - shiftTimer / Mathf.Max(0.01f, shiftDuration) : 1f;
+        currentGearRatio = Mathf.Lerp(previousGearRatio, GetGearRatio(), Mathf.SmoothStep(0f, 1f, shiftProgress));
 
         UpdateEngineRPM(dt);
-        UpdateEngineTorque(throttle);
-
-        gearLabel =
-            currentGear == -1
-                ? "R"
-                : currentGear == 0
-                    ? "N"
-                    : currentGear.ToString();
+        UpdateEngineTorque(shiftProgress);
     }
 
-    private void UpdateThrottle(
-        float throttle,
-        float dt)
-    {
-        float targetThrottle =
-            Mathf.Clamp01(Mathf.Abs(throttle)) *
-            normalThrottle;
-
-        float duration =
-            targetThrottle > currentThrottle
-                ? throttleRiseTime
-                : throttleReleaseTime;
-
-        currentThrottle = Mathf.MoveTowards(
-            currentThrottle,
-            targetThrottle,
-            dt / Mathf.Max(0.01f, duration)
-        );
-    }
-
-    private void UpdateShiftTimers(float dt)
-    {
-        shiftTimer = Mathf.Max(
-            0f,
-            shiftTimer - dt
-        );
-
-        gearHoldTimer = Mathf.Max(
-            0f,
-            gearHoldTimer - dt
-        );
-
-        isShifting = shiftTimer > 0f;
-    }
-
-    private void UpdateAutomaticGear()
-    {
-        if (isShifting ||
-            gearHoldTimer > 0f)
-            return;
-
-        if (currentGear < 6)
-        {
-            float upshiftSpeed =
-                GetUpshiftSpeed(currentGear);
-
-            if (currentSpeed >= upshiftSpeed)
-            {
-                BeginShift(currentGear + 1);
-                return;
-            }
-        }
-
-        if (currentGear > 1)
-        {
-            float downshiftSpeed =
-                GetUpshiftSpeed(currentGear - 1) *
-                downshiftSpeedFactor;
-
-            if (currentSpeed <= downshiftSpeed)
-            {
-                BeginShift(currentGear - 1);
-            }
-        }
-    }
-
-    private float GetUpshiftRPM(int gear)
+    private ForwardGear GetForwardGear(int gear)
     {
         switch (gear)
         {
-            case 1:
-                return gear1ShiftRPM;
-
-            case 2:
-                return gear2ShiftRPM;
-
-            case 3:
-                return gear3ShiftRPM;
-
-            case 4:
-                return gear4ShiftRPM;
-
-            case 5:
-                return gear5ShiftRPM;
-
-            default:
-                return maxEngineRPM;
+            case 1: return first;
+            case 2: return second;
+            case 3: return third;
+            case 4: return fourth;
+            case 5: return fifth;
+            default: return null;
         }
     }
 
-    private float GetUpshiftSpeed(int gear)
+    private float GetGearRatio()
     {
-        float gearRatio = GetGearRatio(gear);
-
-        float totalRatio =
-            gearRatio * finalDriveRatio;
-
-        float wheelRPM =
-            GetUpshiftRPM(gear) /
-            Mathf.Max(0.01f, totalRatio);
-
-        float wheelCircumference =
-            2f * Mathf.PI *
-            Mathf.Max(0.01f, wheelRadius);
-
-        return wheelRPM *
-               wheelCircumference *
-               60f / 1000f;
-    }
-
-    private float GetGearRatio(int gear)
-    {
-        if (gear == -1)
-            return reverseGearRatio;
-
-        if (gear >= 1 && gear <= 6)
-            return gearRatios[gear - 1];
-
-        return 0f;
-    }
-
-    private void SetGearImmediate(int gear)
-    {
-        currentGear = gear;
-
-        currentGearRatio =
-            GetGearRatio(gear);
-
-        previousGearRatio =
-            currentGearRatio;
-
-        shiftTimer = 0f;
-        gearHoldTimer = 0f;
-        isShifting = false;
-    }
-
-    private void BeginShift(int targetGear)
-    {
-        previousGearRatio =
-            GetGearRatio(currentGear);
-
-        currentGear = Mathf.Clamp(
-            targetGear,
-            1,
-            6
-        );
-
-        shiftTimer =
-            Mathf.Max(0.01f, shiftDuration);
-
-        gearHoldTimer =
-            shiftTimer +
-            Mathf.Max(0f, minimumGearHoldTime);
-
-        isShifting = true;
+        return currentGear == -1 ? reverseGearRatio : GetForwardGear(currentGear)?.ratio ?? 0f;
     }
 
     private void UpdateEngineRPM(float dt)
     {
-        float speedMetersPerSecond =
-            currentSpeed / 3.6f;
+        float wheelRPM = (currentSpeed / 3.6f) * 60f / (2f * Mathf.PI * Mathf.Max(0.01f, wheelRadius));
+        float drivetrainRPM = wheelRPM * currentGearRatio * finalDriveRatio;
+        float launchSlip = (1f - Mathf.Clamp01(currentSpeed / 25f)) * torqueConverterSlipRPM * currentThrottle;
+        float pedalTravel = Mathf.InverseLerp(0f, normalThrottle, currentThrottle);
+        float targetRPM = currentGear == 0
+            ? Mathf.Lerp(idleRPM, maxEngineRPM, pedalTravel * neutralRevFraction)
+            : Mathf.Clamp(Mathf.Max(idleRPM, drivetrainRPM) + launchSlip, idleRPM, maxEngineRPM);
 
-        float wheelCircumference =
-            2f * Mathf.PI *
-            Mathf.Max(0.01f, wheelRadius);
-
-        float wheelRPM =
-            speedMetersPerSecond /
-            wheelCircumference *
-            60f;
-
-        float targetGearRatio =
-            GetGearRatio(currentGear);
-
-        float drivetrainRPM =
-            wheelRPM *
-            targetGearRatio *
-            finalDriveRatio;
-
-        float launchSlipFactor =
-            1f - Mathf.Clamp01(
-                currentSpeed / 25f
-            );
-
-        float converterSlip =
-            torqueConverterSlipRPM *
-            currentThrottle *
-            launchSlipFactor;
-
-        float targetRPM = Mathf.Clamp(
-            Mathf.Max(
-                idleRPM,
-                drivetrainRPM
-            ) + converterSlip,
-            idleRPM,
-            maxEngineRPM
-        );
-
-        if (engineRPM < idleRPM)
-        {
-            engineRPM = idleRPM;
-        }
-
-        float rpmResponse =
-            targetRPM > engineRPM
-                ? rpmRiseSpeed
-                : rpmFallSpeed;
-
-        engineRPM = Mathf.MoveTowards(
-            engineRPM,
-            targetRPM,
-            Mathf.Max(0f, rpmResponse) * dt
-        );
-
-        engineRev = Mathf.InverseLerp(
-            idleRPM,
-            maxEngineRPM,
-            engineRPM
-        );
-
-        if (isShifting)
-        {
-            float progress =
-                1f - shiftTimer /
-                Mathf.Max(0.01f, shiftDuration);
-
-            currentGearRatio = Mathf.Lerp(
-                previousGearRatio,
-                targetGearRatio,
-                Mathf.SmoothStep(
-                    0f,
-                    1f,
-                    progress
-                )
-            );
-        }
-        else
-        {
-            currentGearRatio =
-                targetGearRatio;
-        }
+        engineRPM = Mathf.Max(idleRPM, engineRPM);
+        float response = targetRPM > engineRPM ? rpmRiseSpeed : rpmFallSpeed;
+        engineRPM = Mathf.MoveTowards(engineRPM, targetRPM, Mathf.Max(0f, response) * dt);
+        engineRev = Mathf.InverseLerp(idleRPM, maxEngineRPM, engineRPM);
     }
 
     private float CalculateEngineTorqueFactor()
     {
         if (engineRPM < 1600f)
-        {
-            float progress = Mathf.InverseLerp(
-                idleRPM,
-                1600f,
-                engineRPM
-            );
+            return Mathf.Lerp(0.6f, 1f, Mathf.InverseLerp(idleRPM, 1600f, engineRPM));
 
-            return Mathf.Lerp(
-                0.6f,
-                1f,
-                progress
-            );
-        }
-
-        if (engineRPM <= 2000f)
-        {
-            return 1f;
-        }
-
-        float highRPMProgress =
-            Mathf.InverseLerp(
-                2000f,
-                3400f,
-                engineRPM
-            );
-
-        return Mathf.Lerp(
-            1f,
-            0.77f,
-            highRPMProgress
-        );
+        return Mathf.Lerp(1f, 0.77f, Mathf.InverseLerp(2000f, maxEngineRPM, engineRPM));
     }
 
-    private void UpdateEngineTorque(float throttle)
+    private void UpdateEngineTorque(float shiftProgress)
     {
-        float engineTorqueFactor =
-            CalculateEngineTorqueFactor();
+        currentEngineTorque = maxEngineTorque * CalculateEngineTorqueFactor() * currentThrottle;
+        float shiftFactor = Mathf.Lerp(1f, shiftTorqueFactor, Mathf.Sin(shiftProgress * Mathf.PI));
+        int drivenWheels = movementController != null && !movementController.allWheelDrive ? 2 : 4;
+        bool reverse = currentGear == -1;
+        float baseMotorTorque = movementController != null
+            ? (reverse ? movementController.reverseMotorTorque : movementController.maxMotorTorque)
+            : (reverse ? 1000f : 2500f);
 
-        currentEngineTorque =
-            maxEngineTorque *
-            engineTorqueFactor *
-            currentThrottle;
-
-        float shiftFactor = 1f;
-
-        if (isShifting)
-        {
-            float shiftProgress = Mathf.Clamp01(
-                1f - shiftTimer /
-                Mathf.Max(0.01f, shiftDuration)
-            );
-
-            float shiftCurve = Mathf.Sin(
-                shiftProgress * Mathf.PI
-            );
-
-            shiftFactor = Mathf.Lerp(
-                1f,
-                shiftTorqueFactor,
-                shiftCurve
-            );
-        }
-
-        int drivenWheels = 4;
-
-        float baseMotorTorque =
-            throttle < 0f
-                ? 1000f
-                : 2500f;
-
-        if (movementController != null)
-        {
-            drivenWheels =
-                movementController.allWheelDrive
-                    ? 4
-                    : 2;
-
-            baseMotorTorque =
-                throttle < 0f
-                    ? movementController.reverseMotorTorque
-                    : movementController.maxMotorTorque;
-        }
-
-        torquePerWheel =
-            currentEngineTorque *
-            currentGearRatio *
-            finalDriveRatio *
-            drivetrainEfficiency *
-            shiftFactor /
-            drivenWheels;
-
-        torqueMultiplier =
-            Mathf.Max(
-                0f,
-                torquePerWheel /
-                Mathf.Max(1f, baseMotorTorque)
-            );
+        torquePerWheel = currentEngineTorque * currentGearRatio * finalDriveRatio *
+            drivetrainEfficiency * shiftFactor / drivenWheels;
+        torqueMultiplier = Mathf.Max(0f, torquePerWheel / Mathf.Max(1f, baseMotorTorque));
     }
 
     private void ResetTransmission()
     {
         currentGear = 0;
         gearLabel = "N";
-
+        currentSpeed = 0f;
         currentGearRatio = 0f;
         previousGearRatio = 0f;
-
         engineRPM = 0f;
         engineRev = 0f;
-
         currentThrottle = 0f;
         currentEngineTorque = 0f;
-
         torquePerWheel = 0f;
         torqueMultiplier = 0f;
-
         shiftTimer = 0f;
-        gearHoldTimer = 0f;
-
-        isShifting = false;
     }
 }
+

@@ -5,13 +5,14 @@ using UnityEngine;
 public class CarFailureController : MonoBehaviour
 {
     [Header("Referensi")]
-    public ParticleSystem smokeEffect;
+    [SerializeField] private RadiatorTemperatureNeedle radiatorTemperature;
     public CarMovementController movementController;
     public SteeringWheelAnimator steeringController;
     public Transform steeringWheelPivot;
 
-    [Header("Waktu Kerusakan")]
-    public float delayAfterSmoke = 2f;
+    [Header("Pemicu Kerusakan")]
+    [SerializeField, Range(1, 5)] private int triggerGear = 5;
+    [SerializeField, Min(1f)] private float minimumTriggerSpeedKmh = 50f;
     public float lossOfControlDuration = 5f;
 
     [Header("Efek Mobil Oleng")]
@@ -32,16 +33,17 @@ public class CarFailureController : MonoBehaviour
     public float minimumImpactSpeed = 2f;
 
     [Header("Status Kerusakan")]
-    [SerializeField] private bool smokeDetected;
     [SerializeField] private bool controlLocked;
     [SerializeField] private bool isStopping;
     [SerializeField] private bool hasCrashed;
 
-    [SerializeField] private float smokeTimer;
+    [SerializeField] private float triggerSpeedKmh;
     [SerializeField] private float failureTimer;
     [SerializeField] private float automaticSteering;
 
     private Quaternion initialSteeringRotation;
+
+    public int TriggerGear => triggerGear;
 
     public bool ControlLocked =>
         controlLocked && isActiveAndEnabled;
@@ -76,12 +78,11 @@ public class CarFailureController : MonoBehaviour
                 steeringWheelPivot.localRotation;
         }
 
-        smokeDetected = false;
         controlLocked = false;
         isStopping = false;
         hasCrashed = false;
 
-        smokeTimer = 0f;
+        triggerSpeedKmh = 0f;
         failureTimer = 0f;
         automaticSteering = 0f;
 
@@ -95,16 +96,13 @@ public class CarFailureController : MonoBehaviour
 
     void Update()
     {
-        DetectSmoke();
-
-        if (smokeDetected && !controlLocked)
+        if (!controlLocked &&
+            movementController != null &&
+            movementController.transmission != null &&
+            movementController.transmission.CurrentGear == triggerGear &&
+            movementController.CurrentSpeedKmh >= minimumTriggerSpeedKmh)
         {
-            smokeTimer += Time.deltaTime;
-
-            if (smokeTimer >= delayAfterSmoke)
-            {
-                ActivateVehicleFailure();
-            }
+            ActivateVehicleFailure();
         }
 
         if (controlLocked && !isStopping)
@@ -113,22 +111,13 @@ public class CarFailureController : MonoBehaviour
         }
     }
 
-    private void DetectSmoke()
-    {
-        if (smokeDetected || smokeEffect == null)
-            return;
-
-        if (smokeEffect.isEmitting)
-        {
-            smokeDetected = true;
-            smokeTimer = 0f;
-        }
-    }
-
     private void ActivateVehicleFailure()
     {
+        triggerSpeedKmh = movementController.CurrentSpeedKmh;
         controlLocked = true;
         failureTimer = 0f;
+        if (radiatorTemperature != null)
+            radiatorTemperature.TriggerOverheat();
 
         if (steeringController != null)
         {
@@ -242,6 +231,9 @@ public class CarFailureController : MonoBehaviour
         hasCrashed = true;
 
         StopVehicle();
+
+        // The failure controller has already confirmed a lateral impact.
+        GetComponent<CarExplosionController>()?.EvaluateImpact(collision);
 
         if (crashAudio != null &&
             crashAudio.clip != null)

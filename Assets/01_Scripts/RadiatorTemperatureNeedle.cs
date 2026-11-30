@@ -7,18 +7,12 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
     [Header("Jarum Temperatur")]
     public Transform waterTempNeedle;
 
-    [Header("Referensi Transmisi")]
-    public CarTransmissionController transmission;
-
     [Header("Pengaturan Temperatur")]
     public float initialTemperature = 30f;
     public float maxTemperature = 120f;
     public float heatDuration = 30f;
 
     [Header("Pengaturan Overheat")]
-    [Range(4, 5)]
-    public int overheatGear = 4;
-
     public float overheatTransitionDuration = 1.5f;
 
     [Range(0f, 0.95f)]
@@ -37,8 +31,6 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
     [SerializeField] private bool engineRunning;
     [SerializeField] private bool isMoving;
     [SerializeField] private bool isOverheat;
-    [SerializeField] private bool gearReached;
-    [SerializeField] private int currentGear;
     [SerializeField] private float currentTemperature;
     [SerializeField] private float currentNeedleAngle;
     [SerializeField] private float temperatureProgress;
@@ -46,7 +38,6 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
 
     private Quaternion coldRotation;
     private float overheatStartProgress;
-    private bool heatingToOverheat;
 
     public float CurrentTemperature =>
         currentTemperature;
@@ -68,10 +59,6 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
         engineRunning = false;
         isMoving = false;
         isOverheat = false;
-        gearReached = false;
-        heatingToOverheat = false;
-
-        currentGear = 0;
         temperatureProgress = 0f;
         currentNeedleAngle = 0f;
         currentTemperature = initialTemperature;
@@ -83,39 +70,16 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
                 waterTempNeedle.localRotation;
         }
 
-        if (transmission == null &&
-            carRigidbody != null)
-        {
-            transmission =
-                carRigidbody.GetComponent
-                <CarTransmissionController>();
-        }
     }
 
     void Update()
     {
-        currentGear =
-            transmission != null
-                ? transmission.CurrentGear
-                : 0;
-
         isMoving =
             engineRunning &&
             CheckCarMovement();
 
-        gearReached =
-            currentGear >= overheatGear &&
-            currentGear <= 5;
-
-        if (engineRunning && isMoving)
-        {
+        if (isOverheat || isMoving)
             UpdateTemperature();
-        }
-        else
-        {
-            heatingToOverheat = false;
-            overheatTimer = 0f;
-        }
 
         currentTemperature = Mathf.Lerp(
             initialTemperature,
@@ -150,24 +114,8 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
         float redZoneProgress =
             GetRedZoneProgress();
 
-        if (isOverheat)
+        if (!isOverheat)
         {
-            temperatureProgress =
-                Mathf.MoveTowards(
-                    temperatureProgress,
-                    1f,
-                    Time.deltaTime /
-                    Mathf.Max(0.01f, heatDuration)
-                );
-
-            return;
-        }
-
-        if (!gearReached)
-        {
-            heatingToOverheat = false;
-            overheatTimer = 0f;
-
             float safeProgress =
                 redZoneProgress *
                 preOverheatProgress;
@@ -184,15 +132,6 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
             }
 
             return;
-        }
-
-        if (!heatingToOverheat)
-        {
-            heatingToOverheat = true;
-            overheatStartProgress =
-                temperatureProgress;
-
-            overheatTimer = 0f;
         }
 
         overheatTimer += Time.deltaTime;
@@ -212,12 +151,8 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
         );
 
         if (progress >= 1f)
-        {
-            temperatureProgress =
-                redZoneProgress;
-
-            isOverheat = true;
-        }
+            temperatureProgress = Mathf.MoveTowards(redZoneProgress, 1f,
+                Mathf.Max(0f, overheatTimer - overheatTransitionDuration) / Mathf.Max(0.01f, heatDuration));
     }
 
     private void UpdateNeedle()
@@ -260,5 +195,15 @@ public class RadiatorTemperatureNeedle : MonoBehaviour
     public void SetEngineRunning(bool running)
     {
         engineRunning = running;
+    }
+
+    public void TriggerOverheat()
+    {
+        if (isOverheat)
+            return;
+
+        overheatStartProgress = temperatureProgress;
+        overheatTimer = 0f;
+        isOverheat = true;
     }
 }

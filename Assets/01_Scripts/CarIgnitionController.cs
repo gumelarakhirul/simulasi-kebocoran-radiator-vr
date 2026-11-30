@@ -266,8 +266,8 @@ public class CarIgnitionController : MonoBehaviour
 
         isAccelerating =
             keyboard != null &&
-            (keyboard.wKey.isPressed !=
-             keyboard.sKey.isPressed) &&
+            keyboard.wKey.isPressed &&
+            !keyboard.sKey.isPressed &&
             !keyboard.spaceKey.isPressed;
 
         float targetAcceleration =
@@ -275,10 +275,7 @@ public class CarIgnitionController : MonoBehaviour
 
         if (transmission != null)
         {
-            targetAcceleration =
-                isAccelerating
-                ? transmission.EngineRev
-                : 0f;
+            targetAcceleration = transmission.EngineRev;
         }
 
         float duration =

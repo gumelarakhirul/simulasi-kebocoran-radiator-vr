@@ -214,9 +214,6 @@ public class CarExplosionController : MonoBehaviour
 
     void OnCollisionEnter(Collision collision)
     {
-        if (explosionTriggered)
-            return;
-
         int hitLayer =
             collision.collider.gameObject.layer;
 
@@ -225,6 +222,14 @@ public class CarExplosionController : MonoBehaviour
         {
             return;
         }
+
+        EvaluateImpact(collision);
+    }
+
+    public void EvaluateImpact(Collision collision)
+    {
+        if (explosionTriggered)
+            return;
 
         lastImpactSpeed =
             collision.relativeVelocity.magnitude;
