@@ -6713,6 +6713,7 @@ GameObject:
   - component: {fileID: 206260795}
   - component: {fileID: 206260796}
   - component: {fileID: 206260797}
+  - component: {fileID: 206260798}
   m_Layer: 0
   m_Name: CarVehicleRoot
   m_TagString: Untagged
@@ -7053,6 +7054,49 @@ MonoBehaviour:
   hudCamera: {fileID: 2038814874}
   hudViewportMargin: {x: 0.035, y: 0.025}
   hudDepth: 0.3
+--- !u!114 &206260798
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 206260788}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f44ad1d3e0dc41479db547596e7d571, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VehicleMirrorViews
+  driverCamera: {fileID: 2038814874}
+  mirrorShader: {fileID: 4800000, guid: edcbeaa472caf6b4da98b9a71f05a862, type: 3}
+  updatesPerSecond: 20
+  viewDistance: 95
+  visibleLayers:
+    serializedVersion: 2
+    m_Bits: 449
+  rear:
+    glassObjectName: Object156_chrome_only_0
+    glass: {fileID: 1772434435}
+    resolution: {x: 384, y: 112}
+    outwardOffset: 0
+    outwardAngle: 0
+    rearOffset: 4.25
+    verticalFieldOfView: 18
+  left:
+    glassObjectName: Object215_chrome_only_0
+    glass: {fileID: 1772434434}
+    resolution: {x: 256, y: 160}
+    outwardOffset: -0.18
+    outwardAngle: -13
+    rearOffset: 0.24
+    verticalFieldOfView: 31
+  right:
+    glassObjectName: Object208_chrome_only_0
+    glass: {fileID: 1772434433}
+    resolution: {x: 256, y: 160}
+    outwardOffset: 0.18
+    outwardAngle: 13
+    rearOffset: 0.24
+    verticalFieldOfView: 31
 --- !u!1 &213500163
 GameObject:
   m_ObjectHideFlags: 0
@@ -28563,6 +28607,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 810875925}
   m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
+--- !u!23 &1772434433 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8730908853942029450, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
+  m_PrefabInstance: {fileID: 1274784108}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1772434434 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8158236202168241165, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
+  m_PrefabInstance: {fileID: 1274784108}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1772434435 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8035601059849322568, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
+  m_PrefabInstance: {fileID: 1274784108}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &1782944025
 PrefabInstance:
   m_ObjectHideFlags: 0
