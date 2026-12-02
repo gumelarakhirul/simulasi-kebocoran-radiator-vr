@@ -6,6 +6,15 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/00_Scenes/MainMenu.unity
+    guid: e209016c6cb15514891c7ecb720d6b1c
+  - enabled: 1
+    path: Assets/11_Animation/Scenes/RadiatorIntro.unity
+    guid: 69d80471d21361a4ebea0577f75c3ec6
+  - enabled: 1
+    path: Assets/00_Scenes/RadiatorSimulation.unity
+    guid: cb6fc91aca382a14d85da8f966fc0d9e
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
