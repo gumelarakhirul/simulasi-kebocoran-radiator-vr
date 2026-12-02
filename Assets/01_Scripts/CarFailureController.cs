@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody))]
@@ -12,230 +11,117 @@ public class CarFailureController : MonoBehaviour
 
     [Header("Pemicu Kerusakan")]
     [SerializeField, Min(1f)] private float minimumTriggerSpeedKmh = 50f;
-    public float lossOfControlDuration = 5f;
-
-    [Header("Efek Mobil Oleng")]
-    [Range(0f, 1f)]
-    public float steeringStrength = 1f;
-
-    public float steeringFrequency = 0.8f;
-
-    [Range(-1f, 1f)]
-    public float steeringBias = 0.25f;
-
-    [Header("Animasi Setir")]
-    public float steeringWheelRatio = 14f;
-    public bool invertVisualSteering = false;
-
-    [Header("Efek Tabrakan")]
-    public AudioSource crashAudio;
-    public float minimumImpactSpeed = 2f;
+    [Min(0.1f)] public float slowdownDuration = 10f;
+    [SerializeField, Min(1f)] private float minimumTestSpeedKmh = 5f;
 
     [Header("Status Kerusakan")]
+    [SerializeField] private bool overheatRequested;
     [SerializeField] private bool controlLocked;
     [SerializeField] private bool isStopping;
-    [SerializeField] private bool hasCrashed;
-
     [SerializeField] private float triggerSpeedKmh;
     [SerializeField] private float failureTimer;
-    [SerializeField] private float automaticSteering;
+    [SerializeField] private float powerLossProgress;
+    [SerializeField] private float targetSpeedKmh;
 
-    private Quaternion initialSteeringRotation;
+    private Rigidbody rb;
 
-    public bool ControlLocked =>
-        controlLocked && isActiveAndEnabled;
-
-    public bool ShouldBrake =>
-        isStopping;
-
-    public bool HasCrashed =>
-        hasCrashed;
-
-    public float SteeringInput =>
-        isStopping ? 0f : automaticSteering;
+    public bool ControlLocked => controlLocked && isActiveAndEnabled;
+    public bool ShouldBrake => ControlLocked && isStopping;
+    public bool HasCrashed => false;
+    public float SteeringInput => 0f;
+    public float PowerLossProgress => powerLossProgress;
+    public float TargetSpeedKmh => targetSpeedKmh;
+    public bool VehicleGrounded => movementController != null && movementController.IsGrounded;
+    public float RequestedDeceleration =>
+        triggerSpeedKmh / 3.6f / Mathf.Max(0.1f, slowdownDuration);
 
     void Awake()
     {
+        rb = GetComponent<Rigidbody>();
         if (movementController == null)
-        {
-            movementController =
-                GetComponent<CarMovementController>();
-        }
+            movementController = GetComponent<CarMovementController>();
+        if (steeringController == null && movementController != null)
+            steeringController = movementController.steeringController;
 
-        if (steeringController == null &&
-            movementController != null)
-        {
-            steeringController =
-                movementController.steeringController;
-        }
-
-        if (steeringWheelPivot != null)
-        {
-            initialSteeringRotation =
-                steeringWheelPivot.localRotation;
-        }
-
+        overheatRequested = false;
         controlLocked = false;
         isStopping = false;
-        hasCrashed = false;
-
         triggerSpeedKmh = 0f;
         failureTimer = 0f;
-        automaticSteering = 0f;
+        powerLossProgress = 0f;
+        targetSpeedKmh = 0f;
 
-        if (crashAudio != null)
-        {
-            crashAudio.playOnAwake = false;
-            crashAudio.loop = false;
-            crashAudio.Stop();
-        }
+        if (radiatorTemperature == null)
+            Debug.LogWarning("CarFailureController: Radiator Temperature belum diisi.", this);
     }
 
     void Update()
     {
-        if (!controlLocked &&
-            movementController != null &&
-            movementController.CurrentSpeedKmh >= minimumTriggerSpeedKmh)
+        if (controlLocked || movementController == null || radiatorTemperature == null)
+            return;
+
+        if (!overheatRequested && radiatorTemperature.IsEngineRunning &&
+            movementController.CurrentSpeedKmh >= Mathf.Max(1f, minimumTriggerSpeedKmh))
         {
-            ActivateVehicleFailure();
+            overheatRequested = true;
+            if (!radiatorTemperature.IsOverheat)
+                radiatorTemperature.TriggerOverheat();
         }
 
-        if (controlLocked && !isStopping)
-        {
-            UpdateLossOfControl();
-        }
+        if (overheatRequested && radiatorTemperature.IsOverheat &&
+            radiatorTemperature.IsEngineRunning)
+            BeginPowerLoss();
     }
 
-    private void ActivateVehicleFailure()
+    void FixedUpdate()
     {
-        triggerSpeedKmh = movementController.CurrentSpeedKmh;
+        if (!ControlLocked)
+            return;
+
+        failureTimer += Time.fixedDeltaTime;
+        powerLossProgress = Mathf.Clamp01(failureTimer / Mathf.Max(0.1f, slowdownDuration));
+        targetSpeedKmh = Mathf.Lerp(triggerSpeedKmh, 0f, powerLossProgress);
+        if (powerLossProgress >= 1f ||
+            (VehicleGrounded && rb.linearVelocity.magnitude <= 0.2f))
+        {
+            isStopping = true;
+        }
+
+        if (isStopping)
+            targetSpeedKmh = 0f;
+    }
+
+    private void BeginPowerLoss()
+    {
+        if (controlLocked)
+            return;
+
+        Vector3 velocity = rb.linearVelocity;
+        velocity.y = 0f;
+        triggerSpeedKmh = velocity.magnitude * 3.6f;
         controlLocked = true;
+        isStopping = false;
         failureTimer = 0f;
-        if (radiatorTemperature != null)
+        powerLossProgress = 0f;
+        targetSpeedKmh = triggerSpeedKmh;
+        Debug.Log($"[CarFailure] Power loss dimulai pada {triggerSpeedKmh:F1} km/jam.", this);
+    }
+
+    public void ForceFailureForTest()
+    {
+        if (!isActiveAndEnabled || controlLocked)
+            return;
+        if (movementController == null || radiatorTemperature == null ||
+            !radiatorTemperature.IsEngineRunning || !VehicleGrounded ||
+            Mathf.Abs(movementController.CurrentSpeedKmh) < Mathf.Max(1f, minimumTestSpeedKmh))
+        {
+            Debug.Log("[CarFailure] Tes diabaikan: nyalakan mesin dan jalankan mobil terlebih dahulu.", this);
+            return;
+        }
+
+        overheatRequested = true;
+        if (radiatorTemperature != null && !radiatorTemperature.IsOverheat)
             radiatorTemperature.TriggerOverheat();
-
-        if (steeringController != null)
-        {
-            steeringController.enabled = false;
-        }
-    }
-
-    private void UpdateLossOfControl()
-    {
-        failureTimer += Time.deltaTime;
-
-        float oscillation = Mathf.Sin(
-            failureTimer *
-            steeringFrequency *
-            Mathf.PI * 2f
-        );
-
-        automaticSteering = Mathf.Clamp(
-            oscillation * steeringStrength +
-            steeringBias,
-            -1f,
-            1f
-        );
-
-        if (failureTimer >= lossOfControlDuration)
-        {
-            StopVehicle();
-        }
-    }
-
-    private void StopVehicle()
-    {
-        isStopping = true;
-        automaticSteering = 0f;
-    }
-
-    void LateUpdate()
-    {
-        if (!controlLocked ||
-            steeringWheelPivot == null ||
-            movementController == null ||
-            movementController.frontLeft == null)
-            return;
-
-        float wheelAngle =
-            movementController.frontLeft.steerAngle;
-
-        float visualAngle =
-            wheelAngle *
-            steeringWheelRatio;
-
-        if (invertVisualSteering)
-        {
-            visualAngle *= -1f;
-        }
-
-        steeringWheelPivot.localRotation =
-            initialSteeringRotation *
-            Quaternion.Euler(
-                0f,
-                0f,
-                visualAngle
-            );
-    }
-
-    void OnCollisionEnter(Collision collision)
-    {
-        if (!isActiveAndEnabled ||
-            !controlLocked ||
-            hasCrashed)
-            return;
-
-        if (collision.relativeVelocity.magnitude <
-            minimumImpactSpeed)
-            return;
-
-        bool validImpact = false;
-
-        for (int i = 0;
-             i < collision.contactCount;
-             i++)
-        {
-            ContactPoint contact =
-                collision.GetContact(i);
-
-            float verticalNormal = Mathf.Abs(
-                Vector3.Dot(
-                    contact.normal,
-                    Vector3.up
-                )
-            );
-
-            float impactSpeed = Mathf.Abs(
-                Vector3.Dot(
-                    collision.relativeVelocity,
-                    contact.normal
-                )
-            );
-
-            if (verticalNormal < 0.55f &&
-                impactSpeed >= minimumImpactSpeed)
-            {
-                validImpact = true;
-                break;
-            }
-        }
-
-        if (!validImpact)
-            return;
-
-        hasCrashed = true;
-
-        StopVehicle();
-
-        // The failure controller has already confirmed a lateral impact.
-        GetComponent<CarExplosionController>()?.EvaluateImpact(collision);
-
-        if (crashAudio != null &&
-            crashAudio.clip != null)
-        {
-            crashAudio.PlayOneShot(
-                crashAudio.clip
-            );
-        }
+        BeginPowerLoss();
     }
 }

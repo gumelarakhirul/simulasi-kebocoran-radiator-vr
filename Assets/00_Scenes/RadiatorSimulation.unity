@@ -6765,6 +6765,8 @@ MonoBehaviour:
   failureBrakeTorque: 3000
   failureCoastBrakeTorque: 0
   failureSteeringResponse: 5
+  failureBrakeGain: 0.8
+  failureBrakeRampRate: 1200
   currentSpeedKmh: 0
   isGrounded: 0
   groundedWheels: 0
@@ -6925,21 +6927,16 @@ MonoBehaviour:
   movementController: {fileID: 206260789}
   steeringController: {fileID: 1274784110}
   steeringWheelPivot: {fileID: 1274784112}
-  minimumTriggerSpeedKmh: 50
-  lossOfControlDuration: 5
-  steeringStrength: 1
-  steeringFrequency: 0.6
-  steeringBias: -0.85
-  steeringWheelRatio: 14
-  invertVisualSteering: 0
-  crashAudio: {fileID: 0}
-  minimumImpactSpeed: 2
+  minimumTriggerSpeedKmh: 80
+  slowdownDuration: 12
+  minimumTestSpeedKmh: 5
+  overheatRequested: 0
   controlLocked: 0
   isStopping: 0
-  hasCrashed: 0
   triggerSpeedKmh: 0
   failureTimer: 0
-  automaticSteering: 0
+  powerLossProgress: 0
+  targetSpeedKmh: 0
 --- !u!114 &206260795
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6980,33 +6977,28 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CarExplosionController
   radiatorTemperature: {fileID: 1311666201}
-  windshieldController: {fileID: 206260795}
   failureController: {fileID: 206260794}
+  carRigidbody: {fileID: 206260790}
   radiatorSmokeController: {fileID: 779086233}
   radiatorSmoke: {fileID: 1049403226}
   explosionFire: {fileID: 835386619}
   explosionSmoke: {fileID: 133433104}
   continuousFire: {fileID: 1657593395}
-  skidAudio: {fileID: 62891654}
-  crashImpactAudio: {fileID: 751772695}
   explosionAudio: {fileID: 1731711960}
   burningFireAudio: {fileID: 938210014}
-  crashLayers:
-    serializedVersion: 2
-    m_Bits: 384
-  minimumImpactSpeed: 4
-  explosionDelay: 1.5
+  skidAudio: {fileID: 62891654}
+  crashImpactAudio: {fileID: 751772695}
+  engineAudioSources:
+  - {fileID: 1387407164}
+  - {fileID: 221461891}
+  - {fileID: 2088768674}
+  smokeDurationBeforeExplosion: 5
   burningDelay: 0.5
-  requireOverheat: 1
-  carRigidbody: {fileID: 206260790}
   stopSpeedThreshold: 0.2
   stopAngularThreshold: 0.25
   stopConfirmationDuration: 0.5
   testWithLKey: 1
   testExplosion: 0
-  skidAudioPlayed: 0
-  isSkidAudioPlaying: 0
-  crashAudioPlayed: 0
   waitingForCarStop: 0
   carHasStopped: 0
   currentSpeedKmh: 0
@@ -7015,9 +7007,8 @@ MonoBehaviour:
   explosionTriggered: 0
   hasExploded: 0
   isBurning: 0
-  lastImpactSpeed: 0
-  lastImpactSpeedKmh: 0
-  collidedObject: 
+  smokeTimer: 0
+  engineAudioStopped: 0
 --- !u!114 &206260797
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9897,9 +9888,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RadiatorSmokeController
   radiatorTemperature: {fileID: 1311666201}
   smokeEffect: {fileID: 1049403226}
-  movement: {fileID: 206260789}
   smokeRampDuration: 4
-  minimumSmokeSpeedKmh: 40
   initialEmissionFraction: 0.1
   currentTemperature: 0
   temperatureProgress: 0
@@ -15224,6 +15213,52 @@ MonoBehaviour:
   m_MinRegionArea: 2
   m_NavMeshData: {fileID: 23800000, guid: bbfac69afe9df344893d9af2bd6a8f90, type: 2}
   m_BuildHeightMesh: 0
+--- !u!1 &900001301
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 900001302}
+  m_Layer: 0
+  m_Name: Driver Eye Pivot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &900001302
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 900001301}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.72537434, y: 0, z: 0, w: 0.68835455}
+  m_LocalPosition: {x: 0.00367, y: 0.00328, z: 0.01394}
+  m_LocalScale: {x: 0.006666664, y: 0.0066666654, z: 0.0066666654}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2038814875}
+  m_Father: {fileID: 1274784111}
+  m_LocalEulerAnglesHint: {x: 93, y: 0, z: 0}
+--- !u!114 &900001303
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2038814872}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0eb9000be6a4f66a19cc8f8c9fa0ff6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DriverCameraLook
+  degreesPerPixel: 0.18
+  returnSpeed: 160
 --- !u!1 &938210012
 GameObject:
   m_ObjectHideFlags: 0
@@ -29565,52 +29600,6 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!1 &900001301
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 900001302}
-  m_Layer: 0
-  m_Name: Driver Eye Pivot
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &900001302
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 900001301}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.72537437, y: 0, z: 0, w: 0.68835458}
-  m_LocalPosition: {x: 0.00367, y: 0.00328, z: 0.01394}
-  m_LocalScale: {x: 0.006666664, y: 0.0066666654, z: 0.0066666654}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 2038814875}
-  m_Father: {fileID: 1274784111}
-  m_LocalEulerAnglesHint: {x: 93, y: 0, z: 0}
---- !u!114 &900001303
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2038814872}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d0eb9000be6a4f66a19cc8f8c9fa0ff6, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::DriverCameraLook
-  degreesPerPixel: 0.18
-  returnSpeed: 160
 --- !u!4 &2038814875
 Transform:
   m_ObjectHideFlags: 0

@@ -8,8 +8,8 @@ public class CarExplosionController : MonoBehaviour
 {
     [Header("Referensi Mobil")]
     public RadiatorTemperatureNeedle radiatorTemperature;
-    public WindshieldCrackController windshieldController;
     public CarFailureController failureController;
+    public Rigidbody carRigidbody;
 
     [Header("Asap Radiator")]
     public RadiatorSmokeController radiatorSmokeController;
@@ -21,32 +21,36 @@ public class CarExplosionController : MonoBehaviour
     public ParticleSystem continuousFire;
 
     [Header("Audio")]
-    public AudioSource skidAudio;
-    public AudioSource crashImpactAudio;
     public AudioSource explosionAudio;
     public AudioSource burningFireAudio;
 
+    // Referensi audio lama.
+    public AudioSource skidAudio;
+    public AudioSource crashImpactAudio;
+
+    [Header("Audio Mesin yang Dimatikan")]
+    public AudioSource[] engineAudioSources;
+
     [Header("Pengaturan Ledakan")]
-    public LayerMask crashLayers;
-    public float minimumImpactSpeed = 4f;
-    public float explosionDelay = 1.5f;
+    [Min(0f)]
+    public float smokeDurationBeforeExplosion = 5f;
+
+    [Min(0f)]
     public float burningDelay = 0.5f;
-    public bool requireOverheat = true;
 
     [Header("Pengaturan Mobil Berhenti")]
-    public Rigidbody carRigidbody;
+    [Min(0.01f)]
     public float stopSpeedThreshold = 0.2f;
+
+    [Min(0.01f)]
     public float stopAngularThreshold = 0.25f;
-    public float stopConfirmationDuration = 0.5f;
+
+    [Min(0f)]
+    public float stopConfirmationDuration = 1f;
 
     [Header("Pengujian")]
-    public bool testWithLKey = true;
+    public bool testWithLKey = false;
     public bool testExplosion;
-
-    [Header("Status Audio")]
-    [SerializeField] private bool skidAudioPlayed;
-    [SerializeField] private bool isSkidAudioPlaying;
-    [SerializeField] private bool crashAudioPlayed;
 
     [Header("Status Mobil")]
     [SerializeField] private bool waitingForCarStop;
@@ -59,14 +63,22 @@ public class CarExplosionController : MonoBehaviour
     [SerializeField] private bool explosionTriggered;
     [SerializeField] private bool hasExploded;
     [SerializeField] private bool isBurning;
-    [SerializeField] private float lastImpactSpeed;
-    [SerializeField] private float lastImpactSpeedKmh;
-    [SerializeField] private string collidedObject;
+    [SerializeField] private float smokeTimer;
 
+    [Header("Status Audio Mesin")]
+    [SerializeField] private bool engineAudioStopped;
+
+    // Property status simulasi.
     public bool HasExploded => hasExploded;
     public bool IsBurning => isBurning;
     public bool ExplosionTriggered => explosionTriggered;
     public bool CarHasStopped => carHasStopped;
+
+    public bool RadiatorSmokeStopped => radiatorSmokeStopped;
+    public bool WaitingForCarStop => waitingForCarStop;
+    public bool EngineAudioStopped => engineAudioStopped;
+
+    private Coroutine sequence;
 
     void Awake()
     {
@@ -75,281 +87,256 @@ public class CarExplosionController : MonoBehaviour
             carRigidbody = GetComponent<Rigidbody>();
         }
 
-        skidAudioPlayed = false;
-        isSkidAudioPlaying = false;
-        crashAudioPlayed = false;
+        if (failureController == null)
+        {
+            failureController =
+                GetComponent<CarFailureController>();
+        }
+
+        if (radiatorSmoke == null &&
+            radiatorSmokeController != null)
+        {
+            radiatorSmoke =
+                radiatorSmokeController.smokeEffect;
+        }
+
+        // Reset status simulasi.
+        testExplosion = false;
 
         waitingForCarStop = false;
         carHasStopped = false;
-
         radiatorSmokeStopped = false;
+
         explosionTriggered = false;
         hasExploded = false;
         isBurning = false;
+        engineAudioStopped = false;
 
         currentSpeedKmh = 0f;
         stoppedTimer = 0f;
-        lastImpactSpeed = 0f;
-        lastImpactSpeedKmh = 0f;
+        smokeTimer = 0f;
 
-        collidedObject = "";
-
+        // Matikan particle effect saat awal.
         StopEffect(explosionFire);
         StopEffect(explosionSmoke);
         StopEffect(continuousFire);
+        StopEffect(radiatorSmoke);
 
+        // Konfigurasi audio.
         SetupAudio(skidAudio, false);
         SetupAudio(crashImpactAudio, false);
         SetupAudio(explosionAudio, false);
         SetupAudio(burningFireAudio, true);
+
+        if (failureController == null)
+        {
+            Debug.LogError(
+                "CarExplosionController: " +
+                "CarFailureController belum diisi.",
+                this
+            );
+        }
+
+        if (radiatorSmokeController == null &&
+            radiatorSmoke == null)
+        {
+            Debug.LogWarning(
+                "CarExplosionController: " +
+                "Referensi asap belum diisi.",
+                this
+            );
+        }
     }
 
     void Update()
     {
-        UpdateCarSpeed();
-        UpdateSkidAudio();
+        currentSpeedKmh = carRigidbody != null
+            ? carRigidbody.linearVelocity.magnitude * 3.6f
+            : 0f;
 
-        if (testExplosion)
+        // Setelah meledak, pastikan suara mesin
+        // tidak dimainkan kembali.
+        if (hasExploded)
         {
-            testExplosion = false;
-            TriggerExplosion();
+            StopEngineAudio();
+            return;
         }
 
         Keyboard keyboard = Keyboard.current;
 
-        if (testWithLKey &&
-            keyboard != null &&
-            keyboard.lKey.wasPressedThisFrame)
+        // Pengujian manual.
+        if (testExplosion ||
+            (testWithLKey &&
+             keyboard != null &&
+             keyboard.lKey.wasPressedThisFrame))
         {
-            TriggerExplosion();
-        }
-    }
+            testExplosion = false;
 
-    private void UpdateCarSpeed()
-    {
-        if (carRigidbody == null)
-        {
-            currentSpeedKmh = 0f;
-            return;
-        }
-
-        currentSpeedKmh =
-            carRigidbody.linearVelocity.magnitude * 3.6f;
-    }
-
-    private void UpdateSkidAudio()
-    {
-        if (failureController == null ||
-            explosionTriggered)
-        {
-            StopSkidAudio();
-            return;
-        }
-
-        bool isSwerving =
-            failureController.ControlLocked &&
-            !failureController.ShouldBrake &&
-            !failureController.HasCrashed;
-
-        if (isSwerving)
-        {
-            StartSkidAudio();
-        }
-        else
-        {
-            StopSkidAudio();
-        }
-    }
-
-    private void StartSkidAudio()
-    {
-        if (skidAudio == null ||
-            skidAudio.clip == null ||
-            !skidAudio.isActiveAndEnabled)
-        {
-            return;
-        }
-
-        if (!skidAudioPlayed)
-        {
-            skidAudio.loop = false;
-            skidAudio.Play();
-
-            skidAudioPlayed = true;
-        }
-
-        isSkidAudioPlaying = skidAudio.isPlaying;
-    }
-
-    private void StopSkidAudio()
-    {
-        if (skidAudio != null &&
-            skidAudio.isPlaying)
-        {
-            skidAudio.Stop();
-        }
-
-        isSkidAudioPlaying = false;
-    }
-
-    private void PlayCrashAudio()
-    {
-        StopSkidAudio();
-
-        if (crashAudioPlayed)
-            return;
-
-        if (crashImpactAudio == null ||
-            crashImpactAudio.clip == null ||
-            !crashImpactAudio.isActiveAndEnabled)
-        {
-            return;
-        }
-
-        crashAudioPlayed = true;
-
-        crashImpactAudio.loop = false;
-        crashImpactAudio.Play();
-    }
-
-    void OnCollisionEnter(Collision collision)
-    {
-        int hitLayer =
-            collision.collider.gameObject.layer;
-
-        if ((crashLayers.value &
-            (1 << hitLayer)) == 0)
-        {
-            return;
-        }
-
-        EvaluateImpact(collision);
-    }
-
-    public void EvaluateImpact(Collision collision)
-    {
-        if (explosionTriggered)
-            return;
-
-        lastImpactSpeed =
-            collision.relativeVelocity.magnitude;
-
-        lastImpactSpeedKmh =
-            lastImpactSpeed * 3.6f;
-
-        collidedObject =
-            collision.collider.gameObject.name;
-
-        if (lastImpactSpeed < minimumImpactSpeed)
-            return;
-
-        if (requireOverheat)
-        {
-            if (radiatorTemperature == null ||
-                !radiatorTemperature.IsOverheat)
+            if (failureController != null &&
+                !explosionTriggered)
             {
-                return;
+                failureController.ForceFailureForTest();
             }
         }
 
-        TriggerExplosion();
+        // Skenario otomatis setelah kerusakan aktif.
+        if (!explosionTriggered &&
+            failureController != null &&
+            failureController.ControlLocked)
+        {
+            StartSequence();
+        }
+    }
+
+    // Dipertahankan untuk kompatibilitas script lama.
+    // Tabrakan tidak lagi memicu ledakan.
+    public void EvaluateImpact(Collision collision)
+    {
     }
 
     public void TriggerExplosion()
     {
+        if (failureController != null &&
+            failureController.ControlLocked)
+        {
+            StartSequence();
+        }
+    }
+
+    private void StartSequence()
+    {
         if (explosionTriggered ||
-            carRigidbody == null)
+            carRigidbody == null ||
+            !isActiveAndEnabled)
         {
             return;
         }
 
         explosionTriggered = true;
 
-        StopSkidAudio();
+        sequence = StartCoroutine(
+            ExplosionSequence()
+        );
+    }
 
-        StartCoroutine(ExplosionSequence());
+    private bool IsStationary()
+    {
+        return carRigidbody != null &&
+               failureController != null &&
+               failureController.VehicleGrounded &&
+
+               carRigidbody.linearVelocity.magnitude <=
+               Mathf.Max(0.01f, stopSpeedThreshold) &&
+
+               carRigidbody.angularVelocity.magnitude <=
+               Mathf.Max(0.01f, stopAngularThreshold);
     }
 
     private IEnumerator ExplosionSequence()
     {
-        PlayCrashAudio();
-
-        if (windshieldController != null)
-        {
-            windshieldController.ShowCrack();
-        }
-
-        waitingForCarStop = true;
-        carHasStopped = false;
-        stoppedTimer = 0f;
-
-        float confirmationDuration =
-            Mathf.Max(0f, stopConfirmationDuration);
-
-        float requiredStopDuration =
-            confirmationDuration +
-            Mathf.Max(0f, explosionDelay);
-
         WaitForFixedUpdate waitForPhysics =
             new WaitForFixedUpdate();
 
+        waitingForCarStop = true;
+        carHasStopped = false;
+
+        stoppedTimer = 0f;
+        smokeTimer = 0f;
+
+        bool smokeStarted = false;
+
         while (true)
         {
-            if (carRigidbody == null)
+            yield return waitForPhysics;
+
+            // Batalkan apabila kerusakan tidak valid.
+            if (carRigidbody == null ||
+                failureController == null ||
+                !failureController.ControlLocked)
             {
+                StopRadiatorSmoke();
+
                 waitingForCarStop = false;
+                carHasStopped = false;
+                explosionTriggered = false;
+
+                sequence = null;
+
                 yield break;
             }
 
-            float currentSpeed =
-                carRigidbody.linearVelocity.magnitude;
-
-            float angularSpeed =
-                carRigidbody.angularVelocity.magnitude;
-
-            currentSpeedKmh = currentSpeed * 3.6f;
-
-            bool isStationary =
-                currentSpeed <=
-                Mathf.Max(0f, stopSpeedThreshold) &&
-                angularSpeed <=
-                Mathf.Max(0f, stopAngularThreshold);
-
-            if (isStationary)
-            {
-                stoppedTimer += Time.fixedDeltaTime;
-            }
-            else
+            // Pastikan kendaraan benar-benar berhenti.
+            if (!IsStationary())
             {
                 stoppedTimer = 0f;
+                smokeTimer = 0f;
+
+                waitingForCarStop = true;
+                carHasStopped = false;
+
+                // Jika kendaraan bergerak kembali,
+                // hentikan asap dan ulangi konfirmasi.
+                if (smokeStarted)
+                {
+                    StopRadiatorSmoke();
+                    smokeStarted = false;
+                }
+
+                continue;
             }
 
-            carHasStopped =
-                isStationary &&
-                stoppedTimer >= confirmationDuration;
+            stoppedTimer += Time.fixedDeltaTime;
 
-            waitingForCarStop = !carHasStopped;
+            if (stoppedTimer <
+                Mathf.Max(0f, stopConfirmationDuration))
+            {
+                continue;
+            }
 
-            if (isStationary &&
-                stoppedTimer >= requiredStopDuration)
+            // Kendaraan sudah berhenti.
+            waitingForCarStop = false;
+            carHasStopped = true;
+
+            // Mulai asap radiator.
+            if (!smokeStarted)
+            {
+                StartRadiatorSmoke();
+
+                smokeStarted = true;
+                smokeTimer = 0f;
+
+                continue;
+            }
+
+            // Durasi asap sebelum ledakan.
+            smokeTimer += Time.fixedDeltaTime;
+
+            if (smokeTimer >=
+                Mathf.Max(0f, smokeDurationBeforeExplosion))
             {
                 break;
             }
-
-            yield return waitForPhysics;
         }
 
-        waitingForCarStop = false;
-        carHasStopped = true;
-
+        // Hentikan asap radiator.
         StopRadiatorSmoke();
 
+        // Status kendaraan meledak.
         hasExploded = true;
 
+        // Matikan seluruh audio mesin.
+        StopEngineAudio();
+
+        // Jalankan efek ledakan.
         PlayEffect(explosionFire);
         PlayEffect(explosionSmoke);
         PlayAudio(explosionAudio);
 
+        Debug.Log(
+            "Mobil meledak. Audio mesin dihentikan."
+        );
+
+        // Tunggu sebelum api berkelanjutan muncul.
         yield return new WaitForSeconds(
             Mathf.Max(0f, burningDelay)
         );
@@ -358,25 +345,73 @@ public class CarExplosionController : MonoBehaviour
 
         PlayEffect(continuousFire);
         PlayAudio(burningFireAudio);
+
+        sequence = null;
+    }
+
+    private void StopEngineAudio()
+    {
+        if (engineAudioSources == null ||
+            engineAudioSources.Length == 0)
+        {
+            return;
+        }
+
+        bool foundEngineSource = false;
+
+        foreach (AudioSource source in engineAudioSources)
+        {
+            if (source == null)
+                continue;
+
+            // Lindungi audio ledakan dan api agar
+            // tidak ikut mati jika salah dimasukkan.
+            if (source == explosionAudio ||
+                source == burningFireAudio ||
+                source == crashImpactAudio)
+            {
+                continue;
+            }
+
+            foundEngineSource = true;
+
+            if (source.isPlaying)
+            {
+                source.Stop();
+            }
+
+            source.mute = true;
+        }
+
+        engineAudioStopped = foundEngineSource;
+    }
+
+    private void StartRadiatorSmoke()
+    {
+        radiatorSmokeStopped = false;
+
+        if (radiatorSmokeController != null &&
+            radiatorSmokeController.isActiveAndEnabled &&
+            radiatorSmokeController.smokeEffect != null)
+        {
+            radiatorSmokeController.StartSmoke();
+        }
+        else
+        {
+            PlayEffect(radiatorSmoke);
+        }
     }
 
     private void StopRadiatorSmoke()
     {
         if (radiatorSmokeController != null)
         {
-            radiatorSmokeController.enabled = false;
+            radiatorSmokeController.StopSmoke();
         }
 
-        if (radiatorSmoke != null)
-        {
-            radiatorSmoke.Stop(
-                true,
-                ParticleSystemStopBehavior
-                    .StopEmittingAndClear
-            );
+        StopEffect(radiatorSmoke);
 
-            radiatorSmokeStopped = true;
-        }
+        radiatorSmokeStopped = true;
     }
 
     private void SetupAudio(
@@ -388,19 +423,18 @@ public class CarExplosionController : MonoBehaviour
 
         source.playOnAwake = false;
         source.loop = looping;
+
         source.Stop();
     }
 
     private void PlayAudio(AudioSource source)
     {
-        if (source == null ||
-            source.clip == null ||
-            !source.isActiveAndEnabled)
+        if (source != null &&
+            source.clip != null &&
+            source.isActiveAndEnabled)
         {
-            return;
+            source.Play();
         }
-
-        source.Play();
     }
 
     private void PlayEffect(ParticleSystem effect)
@@ -409,6 +443,7 @@ public class CarExplosionController : MonoBehaviour
             return;
 
         effect.gameObject.SetActive(true);
+
         effect.Play(true);
     }
 
@@ -419,13 +454,26 @@ public class CarExplosionController : MonoBehaviour
 
         effect.Stop(
             true,
-            ParticleSystemStopBehavior
-                .StopEmittingAndClear
+            ParticleSystemStopBehavior.StopEmittingAndClear
         );
     }
 
     void OnDisable()
     {
-        StopSkidAudio();
+        if (sequence != null)
+        {
+            StopCoroutine(sequence);
+
+            sequence = null;
+        }
+
+        if (!hasExploded)
+        {
+            StopRadiatorSmoke();
+
+            explosionTriggered = false;
+            waitingForCarStop = false;
+            carHasStopped = false;
+        }
     }
 }

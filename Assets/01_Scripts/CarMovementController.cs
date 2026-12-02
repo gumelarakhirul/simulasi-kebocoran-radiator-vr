@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -52,6 +51,8 @@ public class CarMovementController : MonoBehaviour
     public float failureBrakeTorque = 3000f;
     public float failureCoastBrakeTorque = 0f;
     public float failureSteeringResponse = 5f;
+    [Min(0f)] public float failureBrakeGain = 0.8f;
+    [Min(1f)] public float failureBrakeRampRate = 1200f;
 
     [Header("Status Mobil")]
     [SerializeField] private float currentSpeedKmh;
@@ -209,19 +210,19 @@ public class CarMovementController : MonoBehaviour
 
         UpdateFailureStatus();
 
-        if (controlLocked)
-            return;
-
         Keyboard keyboard = Keyboard.current;
 
-        if (!engineRunning || keyboard == null)
+        if (keyboard == null || (!engineRunning && !controlLocked))
             return;
 
-        ReadGearSelection(keyboard);
+        // Ketika rusak, gas dan perubahan gigi dikunci,
+        // tetapi player masih boleh mengendalikan setir dan rem.
+        if (!controlLocked)
+            ReadGearSelection(keyboard);
         bool a = keyboard.aKey.isPressed;
         bool d = keyboard.dKey.isPressed;
 
-        driveInput = keyboard.wKey.isPressed ? 1f : 0f;
+        driveInput = !controlLocked && keyboard.wKey.isPressed ? 1f : 0f;
 
         steeringInput =
             (d ? 1f : 0f) -
@@ -577,46 +578,59 @@ public class CarMovementController : MonoBehaviour
     {
         driveInput = 0f;
         accelerationTimer = 0f;
-        brakeRequested = emergencyBraking;
 
-        steeringInput =
-            emergencyBraking
-            ? 0f
-            : failureController.SteeringInput;
-
-        float targetSteer =
-            steeringInput *
-            GetSteeringLimit() *
+        // Setir tetap menggunakan input A/D, bukan steering otomatis.
+        float targetSteer = steeringInput * GetSteeringLimit() *
             (invertWheelSteering ? -1f : 1f);
+        ApplySteering(targetSteer,
+            Mathf.Abs(steeringInput) > 0.01f ? steeringResponse : steeringReturnResponse,
+            dt);
 
-        ApplySteering(
-            targetSteer,
-            failureSteeringResponse,
-            dt
-        );
-
-        UpdateTransmission(
-            0f,
-            dt
-        );
-
+        UpdateTransmission(0f, dt);
         currentMotorTorque = 0f;
 
-        if (emergencyBraking)
-        {
-            currentBrakeTorque =
-                rb.linearVelocity.magnitude < 0.3f
-                ? parkingBrakeTorque
-                : failureBrakeTorque;
-        }
-        else
-        {
-            currentBrakeTorque =
-                failureCoastBrakeTorque;
-        }
+        Vector3 horizontalVelocity = rb.linearVelocity;
+        horizontalVelocity.y = 0f;
+        float actualSpeed = horizontalVelocity.magnitude;
+        float targetSpeed = failureController.TargetSpeedKmh / 3.6f;
 
-        currentBrakeTorque =
-            Mathf.Max(0f, currentBrakeTorque);
+        // Target kecepatan turun bertahap. Rem mengikuti selisih
+        // kecepatan aktual dan target tanpa mengubah velocity langsung.
+        float speedError = actualSpeed - targetSpeed;
+        float desiredDeceleration = Mathf.Max(0f,
+            failureController.RequestedDeceleration + speedError * failureBrakeGain);
+
+        // Perkirakan torsi rem tiap roda dari massa dan radius roda.
+        float radiusSum = 0f;
+        int groundedCount = 0;
+        foreach (WheelCollider wheel in wheels)
+        {
+            if (!wheel.isGrounded) continue;
+            radiusSum += wheel.radius;
+            groundedCount++;
+        }
+        float averageRadius = groundedCount > 0 ? radiusSum / groundedCount : 0.33f;
+        float desiredBrake = rb.mass * desiredDeceleration * averageRadius /
+            Mathf.Max(1, groundedCount);
+        desiredBrake = Mathf.Clamp(desiredBrake, 0f, Mathf.Max(0f, failureBrakeTorque));
+        desiredBrake = Mathf.Max(desiredBrake, Mathf.Max(0f, failureCoastBrakeTorque));
+
+        if (actualSpeed < targetSpeed - 0.15f && !emergencyBraking)
+            desiredBrake = 0f;
+
+        if (emergencyBraking)
+            desiredBrake = Mathf.Max(desiredBrake, failureBrakeTorque);
+
+        if (brakeRequested)
+            desiredBrake = Mathf.Max(desiredBrake, serviceBrakeTorque);
+
+        // Saat mobil sudah hampir diam, tahan dengan parking brake.
+        if (isGrounded && actualSpeed <= 0.2f && emergencyBraking)
+            desiredBrake = Mathf.Max(desiredBrake, parkingBrakeTorque);
+
+        currentBrakeTorque = Mathf.MoveTowards(
+            currentBrakeTorque, Mathf.Max(0f, desiredBrake),
+            Mathf.Max(1f, failureBrakeRampRate) * dt);
 
         ApplyWheelTorque();
     }
