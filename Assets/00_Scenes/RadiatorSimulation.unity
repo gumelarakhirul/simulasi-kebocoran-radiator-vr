@@ -9808,7 +9808,7 @@ MonoBehaviour:
   audioDecelerationDuration: 1.5
   shiftAudioResponse: 0.12
   shiftRevLimit: 0.25
-  shiftCamera: {fileID: 2038814875}
+  shiftCamera: {fileID: 900001302}
   enableCameraShiftEffect: 1
   cameraShiftAngle: 0.6
   cameraShiftDuration: 0.3
@@ -21378,7 +21378,7 @@ PrefabInstance:
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 2774220344278030320, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
       insertIndex: 0
-      addedObject: {fileID: 2038814875}
+      addedObject: {fileID: 900001302}
     - targetCorrespondingSourceObject: {fileID: 2774220344278030320, guid: 82e24cfd7d7e4ac49919267943347c86, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1192118331}
@@ -29498,6 +29498,7 @@ GameObject:
   - component: {fileID: 2038814874}
   - component: {fileID: 2038814873}
   - component: {fileID: 2038814876}
+  - component: {fileID: 900001303}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -29546,7 +29547,7 @@ Camera:
     height: 1
   near clip plane: 0.05
   far clip plane: 1000
-  field of view: 75
+  field of view: 65
   orthographic: 0
   orthographic size: 5
   m_Depth: -1
@@ -29564,6 +29565,52 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
+--- !u!1 &900001301
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 900001302}
+  m_Layer: 0
+  m_Name: Driver Eye Pivot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &900001302
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 900001301}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.72537437, y: 0, z: 0, w: 0.68835458}
+  m_LocalPosition: {x: 0.00367, y: 0.00328, z: 0.01394}
+  m_LocalScale: {x: 0.006666664, y: 0.0066666654, z: 0.0066666654}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2038814875}
+  m_Father: {fileID: 1274784111}
+  m_LocalEulerAnglesHint: {x: 93, y: 0, z: 0}
+--- !u!114 &900001303
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2038814872}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0eb9000be6a4f66a19cc8f8c9fa0ff6, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::DriverCameraLook
+  degreesPerPixel: 0.18
+  returnSpeed: 160
 --- !u!4 &2038814875
 Transform:
   m_ObjectHideFlags: 0
@@ -29572,13 +29619,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2038814872}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0.003, y: 0.00328, z: 0.01421}
-  m_LocalScale: {x: 0.006666664, y: 0.0066666654, z: 0.0066666654}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1274784111}
-  m_LocalEulerAnglesHint: {x: 90, y: 0, z: 0}
+  m_Father: {fileID: 900001302}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2038814876
 MonoBehaviour:
   m_ObjectHideFlags: 0
