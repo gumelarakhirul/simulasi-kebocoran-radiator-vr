@@ -84,6 +84,8 @@ public class CarMovementController : MonoBehaviour
 
     private readonly Quaternion[] visualOffsets =
         new Quaternion[4];
+    private readonly Vector3[] visualPositionOffsets =
+        new Vector3[4];
 
     private float currentSpeed;
     private float accelerationTimer;
@@ -188,13 +190,16 @@ public class CarMovementController : MonoBehaviour
                 continue;
 
             wheels[i].GetWorldPose(
-                out _,
+                out Vector3 wheelPosition,
                 out Quaternion rotation
             );
 
             visualOffsets[i] =
                 Quaternion.Inverse(rotation) *
                 visuals[i].rotation;
+            visualPositionOffsets[i] =
+                Quaternion.Inverse(rotation) *
+                (visuals[i].position - wheelPosition);
         }
     }
 
@@ -663,11 +668,14 @@ public class CarMovementController : MonoBehaviour
                 continue;
 
             wheels[i].GetWorldPose(
-                out _,
+                out Vector3 position,
                 out Quaternion rotation
             );
 
-            // Keep the model's wheel centers at their authored positions.
+            // Follow the WheelCollider's suspension travel while retaining
+            // each wheel model's authored pivot offset.
+            visuals[i].position =
+                position + rotation * visualPositionOffsets[i];
             visuals[i].rotation = rotation * visualOffsets[i];
         }
     }

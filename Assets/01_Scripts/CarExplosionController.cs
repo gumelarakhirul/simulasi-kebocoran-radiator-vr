@@ -36,6 +36,9 @@ public class CarExplosionController : MonoBehaviour
     public float smokeDurationBeforeExplosion = 5f;
 
     [Min(0f)]
+    public float collisionExplosionDelay = 0.2f;
+
+    [Min(0f)]
     public float burningDelay = 0.5f;
 
     [Header("Pengaturan Mobil Berhenti")]
@@ -201,6 +204,51 @@ public class CarExplosionController : MonoBehaviour
         {
             StartSequence();
         }
+    }
+
+    public void TriggerCollisionExplosion(Vector3 impactPoint)
+    {
+        if (explosionTriggered || hasExploded || !isActiveAndEnabled)
+            return;
+
+        explosionTriggered = true;
+        hasExploded = true;
+        StopEngineAudio();
+
+        if (crashImpactAudio != null &&
+            crashImpactAudio.clip != null &&
+            crashImpactAudio.isActiveAndEnabled)
+        {
+            crashImpactAudio.transform.position = impactPoint;
+            crashImpactAudio.Play();
+        }
+
+        sequence = StartCoroutine(CollisionExplosionSequence(impactPoint));
+    }
+
+    private IEnumerator CollisionExplosionSequence(Vector3 impactPoint)
+    {
+        if (collisionExplosionDelay > 0f)
+            yield return new WaitForSeconds(collisionExplosionDelay);
+
+        PlayEffectAt(explosionFire, impactPoint);
+        PlayEffectAt(explosionSmoke, impactPoint);
+
+        if (explosionAudio != null)
+            explosionAudio.transform.position = impactPoint;
+        PlayAudio(explosionAudio);
+
+        if (burningDelay > 0f)
+            yield return new WaitForSeconds(burningDelay);
+
+        isBurning = true;
+        PlayEffectAt(continuousFire, impactPoint);
+
+        if (burningFireAudio != null)
+            burningFireAudio.transform.position = impactPoint;
+        PlayAudio(burningFireAudio);
+
+        sequence = null;
     }
 
     private void StartSequence()
@@ -445,6 +493,17 @@ public class CarExplosionController : MonoBehaviour
         effect.gameObject.SetActive(true);
 
         effect.Play(true);
+    }
+
+    private void PlayEffectAt(ParticleSystem effect, Vector3 position)
+    {
+        if (effect == null)
+            return;
+
+        effect.transform.position = position;
+        ParticleSystem.MainModule main = effect.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        PlayEffect(effect);
     }
 
     private void StopEffect(ParticleSystem effect)

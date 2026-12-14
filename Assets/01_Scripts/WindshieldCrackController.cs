@@ -7,19 +7,14 @@ public class WindshieldCrackController : MonoBehaviour
     [Header("Referensi Retakan Kaca")]
     public GameObject windshieldCrack;
 
-    [Header("Referensi Radiator")]
-    public RadiatorTemperatureNeedle radiatorTemperature;
-
     [Header("Audio Kaca Retak")]
     public AudioSource glassCrackAudio;
 
     [Range(0f, 1f)]
     public float glassCrackVolume = 1f;
 
-    [Header("Pengaturan Tabrakan")]
-    public LayerMask crashLayers;
+    [Header("Pengaturan Tabrakan NPC")]
     public float minimumImpactSpeed = 4f;
-    public bool requireOverheat = false;
 
     [Header("Pengujian")]
     public bool testWithKKey = true;
@@ -76,11 +71,11 @@ public class WindshieldCrackController : MonoBehaviour
         if (hasCracked)
             return;
 
-        int hitLayer =
-            collision.collider.gameObject.layer;
-
-        if ((crashLayers.value &
-            (1 << hitLayer)) == 0)
+        // Efek kecelakaan ini khusus untuk NPC mobil. Komponen dicari pada
+        // parent agar tetap terdeteksi saat collider berada pada child model.
+        NPCVehicleController npcVehicle =
+            collision.collider.GetComponentInParent<NPCVehicleController>();
+        if (npcVehicle == null)
             return;
 
         lastImpactSpeed =
@@ -95,14 +90,17 @@ public class WindshieldCrackController : MonoBehaviour
         if (lastImpactSpeed < minimumImpactSpeed)
             return;
 
-        if (requireOverheat)
-        {
-            if (radiatorTemperature == null ||
-                !radiatorTemperature.IsOverheat)
-                return;
-        }
-
         ShowCrack();
+
+        CarExplosionController explosionController =
+            GetComponent<CarExplosionController>();
+        if (explosionController != null)
+        {
+            Vector3 impactPoint = collision.contactCount > 0
+                ? collision.GetContact(0).point
+                : transform.position;
+            explosionController.TriggerCollisionExplosion(impactPoint);
+        }
     }
 
     public void ShowCrack()
