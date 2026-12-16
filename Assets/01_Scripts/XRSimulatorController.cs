@@ -9,9 +9,17 @@ public class XRSimulatorController : MonoBehaviour
     [Header("XR Interaction Simulator")]
     public Behaviour xrSimulator;
 
+    private void Awake()
+    {
+        if (!Application.isEditor)
+        {
+            enabled = false;
+        }
+    }
+
     private void LateUpdate()
     {
-        if (carEngine == null || xrSimulator == null)
+        if (!Application.isEditor || carEngine == null || xrSimulator == null)
             return;
 
         bool shouldBeActive = !carEngine.IsEngineRunning;

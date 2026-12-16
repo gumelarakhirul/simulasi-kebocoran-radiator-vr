@@ -13,6 +13,12 @@ public class StartInHandsMode : MonoBehaviour
 
     private IEnumerator Start()
     {
+        if (!Application.isEditor)
+        {
+            enabled = false;
+            yield break;
+        }
+
         XRInteractionSimulator simulator =
             GetComponent<XRInteractionSimulator>();
 

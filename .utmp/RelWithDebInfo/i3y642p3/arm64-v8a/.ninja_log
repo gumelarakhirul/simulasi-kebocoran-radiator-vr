@@ -1,0 +1,10 @@
+# ninja log v5
+33	1129	8189391968378350	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	543dfd11037ffee6
+44	1144	8189391968534191	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	864981aa3f7d423e
+16	1159	8189391968678393	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	765b351c8b4ab077
+63	1174	8189391968835305	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	a278d7fd853fa822
+9	1224	8189391969323602	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	6de3dfe1c404679e
+54	1348	8189391970581274	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	3f1f6df60c91c476
+24	1389	8189391970998715	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	d009ccb1bae4bd96
+0	1480	8189391971850053	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	27cee9e77608e796
+1480	1666	8189391973746544	D:/Folder Karol/PROJEK VR/simulasi-kebocoran-radiator-vr/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/i3y642p3/obj/arm64-v8a/libgame.so	620ded83d33ea6f

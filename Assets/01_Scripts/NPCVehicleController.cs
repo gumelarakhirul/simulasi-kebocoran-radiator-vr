@@ -2,6 +2,15 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum NPCVehicleRouteId
+{
+    Main,
+    Alternate,
+    Uphill,
+    VehicleWaypoint03Forward,
+    VehicleWaypoint03Reverse
+}
+
 [RequireComponent(typeof(Rigidbody))]
 public class NPCVehicleController : MonoBehaviour
 {
@@ -14,8 +23,14 @@ public class NPCVehicleController : MonoBehaviour
     [Header("Pengaturan Pergerakan")]
     [Min(0f)] public float speed = 10f;
     [Min(0f)] public float acceleration = 4.5f;
+    [Range(0f, 0.5f)] public float initialSpeedFraction;
     public float rotationSpeed = 60f;
     public float arrivalDistance = 2f;
+    [Min(0f)] public float waypointPassLateralTolerance;
+    [Min(0f)] public float lookAheadDistance = 8f;
+    [Min(0f)] public float brakingDistance = 12f;
+    [Min(0f)] public float cornerSpeed = 5f;
+    [Min(0f)] public float deceleration = 6f;
     [Tooltip("Koreksi arah depan model pada sumbu Y.")]
     public float modelForwardYawOffset;
 
@@ -45,12 +60,15 @@ public class NPCVehicleController : MonoBehaviour
 
     [Header("Pengaturan Jalur")]
     public bool loopRoute = false;
+    public bool stopAtSharpCorners = true;
     public int startWaypointIndex = 0;
+    public NPCVehicleRouteId routeId = NPCVehicleRouteId.Main;
 
     [Header("Status NPC")]
     [SerializeField] private int currentWaypoint;
     [SerializeField] private float currentSpeed;
     private bool routeFinished;
+    public bool IsRouteFinished => routeFinished;
     private bool blockingCollision;
     private Quaternion travelRotation = Quaternion.identity;
     private float currentSteeringAngle;
@@ -107,6 +125,11 @@ public class NPCVehicleController : MonoBehaviour
         );
 
         AlignSpawnHeightToRoad();
+        currentSpeed = Mathf.Clamp(
+            speed * Mathf.Clamp01(initialSpeedFraction),
+            0f,
+            speed
+        );
 
         // Arahkan mobil ke waypoint pertama saat spawn agar tidak terlihat
         // berputar tajam pada beberapa frame awal.
@@ -115,6 +138,16 @@ public class NPCVehicleController : MonoBehaviour
         {
             Vector3 initialDirection = firstTarget.position - rb.position;
             initialDirection.y = 0f;
+            if (initialDirection.sqrMagnitude <= 0.001f)
+            {
+                int nextIndex = currentWaypoint + 1;
+                if (nextIndex < waypoints.Length && waypoints[nextIndex] != null)
+                {
+                    initialDirection = waypoints[nextIndex].position - rb.position;
+                    initialDirection.y = 0f;
+                }
+            }
+
             if (initialDirection.sqrMagnitude > 0.001f)
             {
                 travelRotation = Quaternion.LookRotation(
